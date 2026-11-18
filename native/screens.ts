@@ -148,7 +148,7 @@ function wrap(text: string, width: number, size: number): string[] {
 }
 
 // ------------------------------------------------------------------ the frame
-export function drawScreens(): void {
+function drawScreensImmediate(): void {
   const L = layoutNow();
   const f = frame();
   const st = win(L, L.sx, L.sy, L.sw, L.sh);
@@ -161,7 +161,6 @@ export function drawScreens(): void {
   if (app.screen !== null) screenPage(L);
   else if (!L.wide && !L.phone) drawers(L);
   captions(L);
-  toastView(L);
   if (app.focusNext) {
     const age = f.frame - app.openedFrame;
     if (age >= 1 && !touchOnly()) ui.setFocus(app.focusNext);
@@ -376,18 +375,6 @@ function captions(L: Layout): void {
     ui.column("captions-col", () => ui.style(__l10nStyle("captions-text")).id("captions-text").label(text), { style: "captions" });
   });
 }
-function toastView(L: Layout): void {
-  const t = app.toast;
-  if (!t) return;
-  const text = t.text();
-  const tw = Math.min(L.lw * 0.92, 520, textWidth(text, "toast-text") + 34);
-  const th = lastSize.get("toast") ?? 40;
-  ui.place("toast", { anchor: "top-start", x: (L.lw - tw) / 2, y: L.lh - 16 - th - (inRun() && app.screen === null ? L.trayH : 0) }, () => {
-    const r = ui.column("toast-col", () => para(text, tw - 34, "toast-text", "toast-text", "center"), { style: "toast", width: tw, align: "center" });
-    lastSize.set("toast", r.height / L.sc);
-  });
-}
-
 // ------------------------------------------------------------------ screens
 function screenPage(L: Layout): void {
   const f = frame();
@@ -692,4 +679,11 @@ function settingsScreen(w: number): void {
   para(T("Sound, graphics, language, haptics, reduced motion, high contrast and larger text are in the StarHermit Options."), w, "muted", "options-note");
   button({ id: "btn-options", text: T("Open Options"), act: () => { click(); __l10nOptions(); } });
   backButton(overlayBack);
+}
+
+export function drawScreens(): void {
+  if (app.screen !== "help") { drawScreensImmediate(); return; }
+  const actions = ["left","right","pause","undo"];
+  const version = JSON.stringify([(app as any).settings ?? (app as any).options ?? {}, (platform as any).options ?? {}, actions.map((action) => bindings(action))]);
+  ui.retain!("help-screen", version, drawScreensImmediate);
 }

@@ -20,12 +20,9 @@
 // old canvas between the rails is a view offset of the window. Cosmetic
 // randomness never touches the rules.
 import {
-  ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, Euler, ExtrudeGeometry, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Matrix4,
-  Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, OctahedronGeometry, PerspectiveCamera, PlaneGeometry,
-  PMREMGenerator, ParticleEmitter, PointsMaterial, Quaternion, RoomEnvironment, Shape, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, type OrthographicCamera,
-  Vector3, renderer, scene, type Object3D, type Texture,
+  ACESFilmicToneMapping, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Euler, ExtrudeGeometry, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshPhysicalMaterial, MeshStandardMaterial, OctahedronGeometry, PerspectiveCamera, PMREMGenerator, PointsMaterial, Quaternion, RoomEnvironment, Shape, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, type OrthographicCamera, Vector3, renderer, scene, type Object3D, type Texture,
 } from "starhermit:scene";
+import { GPUParticleEmitter } from "starhermit:particles";
 import { OffscreenCanvas, type OffscreenCanvasRenderingContext2D } from "starhermit:canvas";
 import { Content, Rules, type Palette, type Platform, type SimEvent, type State, type Theme } from "./game.ts";
 import { BURST_MAX, POLLEN_MAX, type Look } from "./quality.ts";
@@ -499,7 +496,7 @@ function buildEnvironment(): void {
   updateEnvironment(true);
 }
 /** Floating pollen, rising and drifting; still when the background isn't animated. */
-const pollen = new ParticleEmitter({ capacity: POLLEN_MAX, material: pollenMat, seed: 0xc10d6, space: "local", shape: "box", extent: [(WORLD_WIDTH + 200) / 2, 700, 150] });
+const pollen = new GPUParticleEmitter({ capacity: POLLEN_MAX, material: pollenMat, seed: 0xc10d6, space: "local", shape: "box", extent: [(WORLD_WIDTH + 200) / 2, 700, 150] });
 pollen.position.set(WORLD_WIDTH / 2, 0, -200);
 pollen.frustumCulled = false;
 scene.add(pollen);
@@ -508,7 +505,7 @@ function setPollen(count: number): void {
   pollenCount = count;
   pollen.visible = count > 0;
   pollen.clear();
-  if (!count) { pollen.rate = 0; return; }
+  if (!count) { pollen.set({ rate: 0 }); return; }
   pollen.set(animated()
     ? { velocity: [0, 15, 0], velocitySpread: [11, 7, 0], life: [2, 26], rate: count / 14 }
     : { velocity: [0, 0, 0], velocitySpread: 0, life: 3600, rate: 0 });
@@ -661,14 +658,13 @@ function syncViews(state: State): void {
 }
 
 // -- sparkle bursts: one emitter per colour and size step (a colour applies to live particles too; instance size is per emitter) ---
-const sparkGeo = new PlaneGeometry(7, 7);
-const sparkMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: DoubleSide });
+const sparkMat = new PointsMaterial({ size: 7, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
 const SPARK_SIZES = [0.95, 1.45]; // the old 0.8 to 1.6 per spark, in two steps
 const SPARK_COLORS = [0xdfffc8, 0xffe066, 0xffc0dd, 0xfff09a, 0xff6a6a, 0xa0ffd8];
-const sparkEmitters = new Map<number, ParticleEmitter[]>();
+const sparkEmitters = new Map<number, GPUParticleEmitter[]>();
 SPARK_COLORS.forEach((color, c) => sparkEmitters.set(color, SPARK_SIZES.map((size, i) => {
-  const e = new ParticleEmitter({
-    capacity: BURST_MAX, geometry: sparkGeo, material: sparkMat, seed: 0x5a4e1 + c * 2 + i, gravity: [0, -300, 0], life: [0.5, 0.8], size,
+  const e = new GPUParticleEmitter({
+    capacity: BURST_MAX, material: sparkMat, seed: 0x5a4e1 + c * 2 + i, gravity: [0, -300, 0], life: [0.5, 0.8], size,
     color, opacity: [0.95, 0.87, 0.43, 0], // the old min(0.95, life left × 2)
   });
   e.frustumCulled = false;

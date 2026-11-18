@@ -1,5 +1,6 @@
 {
   "files": {
+    "README.md": {"sha256": "b7039399bf66f8bee13fbd74cbf33a5f0e889136d5e4e3374b7526976f3b256b", "size": 302},
     "assets/localization/CJK-OFL.txt": {"sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2", "size": 4301},
     "assets/localization/Japanese.otf": {"sha256": "9d85585b631c787f88059de25d8eb851d9a7f8a7439c9ebb478213c60ddc7b5a", "size": 266200},
     "assets/localization/Khmer-OFL.txt": {"sha256": "be0407f060aea48787ff9e75d8d3aedef70aef113b3ce9aca26fdaacd10b1870", "size": 4381},
@@ -15,19 +16,20 @@
     "assets/ui-style.json": {"sha256": "66fdbfb72e6ebeac82fd88926fb10a17665d3d36dfb1ca9b0da83c32a6258eda", "size": 10775},
     "cover.jpg": {"sha256": "44cf827960a21911bb7840933354e3f3ee4c0c2479778b807cb14ccab12ffa9a", "size": 187929},
     "icon.png": {"sha256": "0b844f93de8b009a7454b9f3508804bb3cfbd1e2f6e26c40d1f1da41a686d9c6", "size": 7812},
-    "index.html": {"sha256": "14741d7c04e36e65675740fa875de5b974a25d75ee1c6b89a436a18c25bc07eb", "size": 1944},
+    "icon.png.ktx2": {"sha256": "e39586cda929be062834074c591baa7b4c9945a6171f2f2004f82f3d8a144db8", "size": 87776},
+    "index.html": {"sha256": "cda5d10aea1e642b6f61fa9da4947e7a0dca3bcd697a37343d4c274749fc1724", "size": 1786},
     "native/audio.ts": {"sha256": "6156e226ef4d0dbd948d1dd5420c0e21a21e835fa5715f5225f2ba7562595f7f", "size": 7919},
     "native/game.ts": {"sha256": "bce2737b5d06e4defa4cf508f4bb7b7a5741cc69ca76087ba60c818fce5f9823", "size": 6452},
     "native/i18n.ts": {"sha256": "4630d131f0202e1072abaa5dc08d9ccd0e418e23028eddb436c085e5f1574cb4", "size": 1345},
     "native/l10n/font.ts": {"sha256": "7f1628951943bd20cc3afa3ead0ad5ef2b5d9415683a7bd74953a40cbf5fd142", "size": 6298},
     "native/l10n/menu.ts": {"sha256": "fc100eedcc093719d7aadf6e211916bdbd3787b4e7be5866978bb36b3a1570af", "size": 6317},
-    "native/main.ts": {"sha256": "c5639315685ff5ee02e75243d3194412ebfbf83cab28622a06b90e9245eb029c", "size": 26095},
+    "native/main.ts": {"sha256": "b29e0f6c8365c5388aacbedffb380cd53841389e9f5b5095e20f06f8634d1b99", "size": 26154},
     "native/platform.ts": {"sha256": "aeea0f42de8e7a8eaf47283cf0b8680b0bf43cf5cb1923dc38457eb4834ab64e", "size": 9291},
     "native/quality.ts": {"sha256": "eb84e7b4b7916af588d58586e7c59ae663c89b7211b1f84f6ebfb486319c36c9", "size": 3806},
-    "native/render.ts": {"sha256": "e907d757b6232010d46b6a5df49b5e789c8167286a094262b4f289e828991531", "size": 36212},
-    "native/screens.ts": {"sha256": "e695b74e5a1f05a651f15c5b2bcd60fc47588b55bbadff9535b1fef60841fd75", "size": 39436},
+    "native/render.ts": {"sha256": "aee1f38065803b4caca54b209d4eda0f57646c4fa9892abb1dd0420b9de662f9", "size": 36162},
+    "native/screens.ts": {"sha256": "9478dbb302265e76dccde91d9eb75227fe458d810aed55cf14794d1bb4ba0e32", "size": 39236},
     "native/style.ts": {"sha256": "5664f2ac60ba42f4ce7c8f988feb9ae2aa88da8477d6846a50580cf5ae45b5b7", "size": 2205},
-    "publication.json": {"sha256": "aeecf653acb1060adba95354c0f047c352b1f274598a3f04570ce7d385b75084", "size": 3227},
+    "publication.json": {"sha256": "0f0910ddbea7b1d58feaa591e9f9eb1b97bd68c5ef09a27e0e26dc058074799d", "size": 3227},
     "score-script.js": {"sha256": "762eda4323fbe38bb29abf1117ec1d637253e288024f9aa8fcb5735b81ef2902", "size": 2488},
     "sfx/chain-bonus.opus": {"sha256": "b35acf3deb5596dc6890a13807e87f37fb57c7e3c39fa28f337bfcf4c0703e63", "size": 23019},
     "sfx/fall-whistle.opus": {"sha256": "3dd5712b18bf6a1094f484048fe6ae3cd2998c7389c57df2d0751f84213080d4", "size": 25960},
@@ -45,7 +47,7 @@
     "src/progress.js": {"sha256": "0fdc521b7d703896afa6f492f9b2c7d8c5e412e8b15016dd00b753c41313ba43", "size": 6181},
     "src/rules.js": {"sha256": "a867e72dd528b5efd43dca872bcac1261f1f5fb22bee1371eb28c9de45fb60b2", "size": 23295},
     "src/session.js": {"sha256": "082190b200d215ce962bdcc8c5dc228e6fb6167f3ec4da358cdff332230af05c", "size": 9438},
-    "starhermit.txt": {"sha256": "2dbc1a6c1a5cc6e30f61074a625e9dad6effc9c5a90f27dba1cf5dd4679903ff", "size": 1506}
+    "starhermit.txt": {"sha256": "f949d040e1289360de9495bb15b2c1177e66021083859121bec167a1c37ef6a3", "size": 1558}
   },
   "excluded": ["LICENSE.md", "coverart.png", "data/", "node_modules/", "package.json", "sfx/manifest.json", "sfx/manifest.md", "spec.md", "tests/", "tools/", "tsconfig.json"],
   "format": 1

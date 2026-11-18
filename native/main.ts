@@ -93,7 +93,9 @@ const announcements: string[] = [];
 /** The live regions (ui.announce): joined and flushed once a frame. */
 export function announce(text: string): void { if (text) announcements.push(text); }
 export function click(): void { audio.event("click"); }
-export function toast(text: () => string): void { app.toast = { text, until: frame().time + 3.2 }; }
+export function toast(text: () => string): void {
+  ui.toast!(text(), { duration: 3.2, position: "bottom", offset: 90, style: "toast", dismissible: false });
+}
 /** Pure-touch devices (a phone may report no pointer before its first touch). */
 export function touchOnly(): boolean {
   const pp = primaryPointer();
