@@ -374,6 +374,7 @@ function applyPost(): void {
     overRange: "keep", // mix(c, s + max(c - 1, 0), amount) as the page's GradeShader
   } : null;
   renderer.antialias = q.antialias;
+  renderer.motionBlur = q.bloom !== null ? { intensity: 0.25, samples: 8, maxPixels: 16, targetFps: 60, camera: false } : null;
   scene.environment = q.reflections ? environment() : null;
   scene.environmentIntensity = 0.35;
   hemi.intensity = q.reflections ? 0.8 : 0.95;

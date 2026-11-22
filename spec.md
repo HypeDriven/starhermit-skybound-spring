@@ -7,8 +7,8 @@ board.
 
 ## Implementation
 
-A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.44.1** with
-`engine.minor=44` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
+A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.47.0** with
+`engine.minor=47` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
 capabilities `platform, storage, clipboard`, the actions and their gamepad defaults, and
 `server=score-script.js`. Browsers open `index.html`, the engine's web loader that `npm run package`
 writes with `starhermit-files.json`; the same package plays natively in the StarHermit client.
@@ -162,10 +162,14 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 Cosmetic particle emitters use native GPU particles with automatic CPU fallback on devices or graphics tiers without GPU particle support.
 
-## Engine 1.44.1
+## Engine 1.47.0
 
-Browser play uses the WebGPU-only StarHermit 1.44.1 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the WebGPU-only StarHermit 1.47.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
 Toasts use native engine stacking, styling, accessibility and lifetime management.
+
+Browser rendering uses the engine's asynchronous pipeline creation so newly encountered materials do not stall the page. Native play retains the engine's synchronous pipeline behavior.
+
+Higher graphics tiers use native per-object motion blur for moving pieces and effects. Camera motion stays sharp, lower tiers omit the effect, and the runtime's Motion blur and Reduce motion preferences remain authoritative.
