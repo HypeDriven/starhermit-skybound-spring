@@ -7,8 +7,8 @@ board.
 
 ## Implementation
 
-A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.50.0** with
-`engine.minor=50` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
+A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.51.0** with
+`engine.minor=51` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
 capabilities `platform, storage, clipboard`, the actions and their gamepad defaults, and
 `server=score-script.js`. Browsers open `index.html`, the engine's web loader that `npm run package`
 writes with `starhermit-files.json`; the same package plays natively in the StarHermit client.
@@ -162,9 +162,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 Cosmetic particle emitters use native GPU particles with automatic CPU fallback on devices or graphics tiers without GPU particle support.
 
-## Engine 1.50.0
+## Engine 1.51.0
 
-Browser play uses the WebGPU-only StarHermit 1.50.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the WebGPU-only StarHermit 1.51.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
