@@ -108,7 +108,6 @@ export function setIntensity(v: number): void { intensity = Math.max(0, Math.min
 
 /** Loads every clip at once and renders the loops (onStart). */
 export function loadSfx(): void {
-  const warn = (e: unknown): void => { console.warn(`audio: ${String(e)}`); };
   const load = (name: string): Promise<AudioClip | null> => loadClip(`sfx/${name}.opus`).catch((e: unknown) => { console.warn(`sfx ${name}: ${String(e)}`); return null; });
   for (const [kind, names] of Object.entries(SAMPLES) as [SfxEvent, string[]][]) {
     void Promise.all(names.map(load)).then((loaded) => {
@@ -116,12 +115,22 @@ export function loadSfx(): void {
       if (list.length) banks.set(kind, new SoundBank({ clips: list, bus: kind === "click" ? "interface" : "effects" }));
     });
   }
-  renderWind().then((c) => { windClip = c; }, warn);
-  for (const s of [calm, climb]) renderStem(s).then((c) => { s.clip = c; }, warn);
 }
 
 /** Each frame, once the mixer runs and the loops are rendered: start them, then their levels. */
+let __bedsStarted = false;
+function startBeds(): void {
+  if (__bedsStarted) return;
+  __bedsStarted = true;
+  void (async () => {
+    const warn = (e: unknown): void => { console.warn(`audio: ${String(e)}`); };
+    renderWind().then((c) => { windClip = c; }, warn);
+    for (const s of [calm, climb]) renderStem(s).then((c) => { s.clip = c; }, warn);
+  })();
+}
+
 export function update(): void {
+  startBeds();
   if (context.state !== "running" || !windClip || !calm.clip || !climb.clip) return;
   // the wind (ambience 0.4 against music 0.5 in the old defaults) and the two stems; one start a frame
   const on = !suspended;
