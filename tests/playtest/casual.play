@@ -1,0 +1,33 @@
+# viewport 844x390@2
+until 300 Skybound Spring
+frames 10
+save casual-01-title
+touch ▶ Play
+frames 20
+save casual-02-countdown
+until 300 Go!
+frames 30
+save casual-03-start
+swipe 50% 45% 70% 45% 30
+frames 40
+save casual-04-mid
+swipe 70% 45% 30% 45% 30
+frames 60
+save casual-05-mid2
+swipe 30% 45% 60% 45% 30
+frames 90
+save casual-06-mid3
+until 1500 Run over
+save casual-07-end
+frames 30
+save casual-08-end2
+touch =Retry
+until 300 Go!
+frames 30
+swipe 50% 45% 25% 45% 30
+frames 60
+save casual-09-retry-mid
+until 1500 Run over
+save casual-10-retry-end
+key Escape
+frames 20

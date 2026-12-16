@@ -1,0 +1,81 @@
+# viewport 1440x900@1
+until 300 Skybound Spring
+frames 10
+save desktop-01
+click =Challenges
+until 100 Mud Garden
+click =Attempt #3
+until 300 Go!
+frames 40
+save desktop-02
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+hold ArrowRight
+frames 8
+release ArrowRight
+frames 6
+hold ArrowLeft
+frames 8
+release ArrowLeft
+frames 6
+save desktop-03
+hold ArrowRight
+until 900 Run over
+release ArrowRight
+frames 30
+save desktop-04
+click Retry
+until 300 Go!
+frames 60
+save desktop-05
+click =Leave
+frames 30
+save desktop-06
+click Title
+frames 30
+click Profile
+until 60 Hoppers
+save desktop-07
+key Escape 1
+frames 20
+click Practice
+until 100 Seed (shareable):
+save desktop-08

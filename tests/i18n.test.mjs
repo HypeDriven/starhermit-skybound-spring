@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { THEMES, TUTORIALS, CHALLENGES, ACHIEVEMENTS } from '../src/content.js';
+import { THEMES, TUTORIALS, CHALLENGES, ACHIEVEMENTS, HOPPERS } from '../src/content.js';
 import { DIFFICULTY } from '../src/rules.js';
 
 const ROOT = new URL('../', import.meta.url);
@@ -14,7 +14,9 @@ const read = (p) => readFileSync(new URL(p, ROOT), 'utf8');
 export const LOCALES = ['en-US', 'es-419', 'de-DE', 'fr-FR', 'pt-BR', 'it-IT', 'en-GB', 'es-ES', 'fr-CA', 'fr-BE', 'de-BE', 'en-SG', 'en-HK', 'en-BQ', 'es-CO', 'de-IT', 'fr-IT', 'es-CL', 'es-AR', 'es-EC', 'ja-JP', 'nl-BE', 'zh-SG', 'ms-SG', 'ta-SG', 'zh-HK', 'yue-HK', 'nl-NL', 'fi-FI', 'sv-FI', 'et-EE', 'id-ID', 'vi-VN', 'de-BR', 'da-DE', 'lb-BE', 'eu-FR', 'ca-FR', 'oc-FR', 'sl-IT', 'fur-IT', 'ca-IT', 'oc-IT', 'ru-FI', 'ca-ES', 'eu-ES', 'gl-ES', 'ru-EE', 'su-ID', 'km-VN', 'co-FR', 'bew-ID'];
 const FULL = ['es-419', 'de-DE', 'fr-FR', 'pt-BR', 'it-IT'];
 
-export const tables = () => JSON.parse(read('assets/strings.json'));
+export const tables = () => Object.fromEntries(LOCALES.map(locale => [
+  locale, JSON.parse(read(`assets/l10n/strings/${locale}.json`)),
+]));
 export function usedKeys() {
   const keys = new Set();
   const lit = String.raw`"((?:[^"\\]|\\.)*)"`;
@@ -28,6 +30,7 @@ export function usedKeys() {
     ...CHALLENGES.flatMap((c) => [c.name, c.description]),
     ...ACHIEVEMENTS.flatMap((a) => [a.name, a.description]),
     ...Object.values(DIFFICULTY).map((d) => d.label),
+    ...HOPPERS.map((h) => h.name),
   ]) keys.add(k);
   return [...keys].filter((k) => /[A-Za-z]/.test(k)).sort();
 }

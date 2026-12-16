@@ -19,6 +19,9 @@
 //   names every per-player key the browser build (its settings mirror,
 //   sh-language.js and game-options.js) wrote, to remove once read.
 import { mergeProgress } from './session.js';
+import { unpackCommands } from './ghost.js';
+
+export const MAX_GHOSTS = 30;
 
 export const OPTION_KEYS = ['leftHanded', 'toggleSteer', 'cvdPalette', 'timingAssist', 'captions'];
 export const PALETTES = ['default', 'deuteranopia', 'tritanopia'];
@@ -48,12 +51,48 @@ export function normalize(raw) {
   }
   if (Array.isArray(d.daysPlayed)) out.daysPlayed = [...new Set(d.daysPlayed.filter((x) => typeof x === 'string'))].sort();
   if (Array.isArray(d.tutorialsDone)) out.tutorialsDone = [...new Set(d.tutorialsDone.filter((x) => typeof x === 'string'))];
+  // earned looks and ghost climbs (this client's own additions to the document)
+  out.motes = Math.max(0, Math.round(num(d.motes))) || 0;
+  out.hopper = typeof d.hopper === 'string' && /^[a-z]{1,16}$/.test(d.hopper) ? d.hopper : 'sprout';
+  out.moon = d.moon === true;
+  out.ghosts = {};
+  for (const [k, v] of Object.entries(obj(d.ghosts))) {
+    const g = obj(v);
+    const alt = Math.round(num(g.alt));
+    if (!Number.isFinite(alt) || alt < 0 || typeof g.commands !== 'string' || !unpackCommands(g.commands)) continue;
+    out.ghosts[k] = { alt, commands: g.commands };
+  }
   return out;
 }
 
 /** Two copies merged without losing either side's progress (session.js mergeProgress). */
 export function merge(local, remote) {
-  return normalize(mergeProgress(normalize(local), normalize(remote)));
+  const a = normalize(local), b = normalize(remote);
+  const out = normalize(mergeProgress(a, b));
+  out.motes = Math.max(a.motes, b.motes);
+  out.hopper = a.hopper !== 'sprout' ? a.hopper : b.hopper;
+  out.moon = a.moon || b.moon;
+  out.ghosts = { ...b.ghosts };
+  for (const [k, g] of Object.entries(a.ghosts)) if (!out.ghosts[k] || g.alt >= out.ghosts[k].alt) out.ghosts[k] = g;
+  return out;
+}
+
+/** Keeps a finished run's steering as that garden's ghost when it climbed higher than the stored one. */
+export function recordGhost(progress, id, alt, commands) {
+  const prev = progress.ghosts[id];
+  if (prev && prev.alt >= alt) return false;
+  delete progress.ghosts[id];
+  progress.ghosts[id] = { alt, commands };
+  const keys = Object.keys(progress.ghosts);
+  for (const k of keys.slice(0, Math.max(0, keys.length - MAX_GHOSTS))) delete progress.ghosts[k];
+  return true;
+}
+
+/** The motes a finished run adds to the total, and the hoppers (content.js HOPPERS) it newly unlocks. */
+export function addMotes(progress, n, hoppers) {
+  const before = progress.motes;
+  progress.motes += Math.max(0, Math.round(n));
+  return hoppers.filter((h) => h.motes > before && h.motes <= progress.motes).map((h) => h.key);
 }
 
 function sorted(v) {

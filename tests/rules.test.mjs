@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import * as R from '../src/rules.js';
 import { stageConfig, allStages, CHALLENGES, dailyConfig } from '../src/content.js';
 import { botCommands } from '../tools/bot.mjs';
+import { RunSession } from '../src/session.js';
 
 const EASY = 'sprout';
 
@@ -116,7 +117,7 @@ test('chain increments on rising distinct platforms and chainBonus accumulates',
   const startBonus = s.score.chainBonus;
   for (let i = 0; i < 1200 && s.chain < 5; i++) R.step(s);
   assert.ok(s.chain >= 5, 'chain ' + s.chain);
-  assert.ok(s.score.chainBonus >= startBonus + 1 + 2 + 3 + 4 + 5);
+  assert.ok(s.score.chainBonus >= startBonus + R.CHAIN_WEIGHT * (1 + 2 + 3 + 4 + 5));
 });
 
 /* ---------- terminal states ---------- */
@@ -342,7 +343,7 @@ test('challenges are completable and constraints enforced', () => {
   for (const ch of CHALLENGES) {
     const cfg = {
       seed: ch.seed, difficulty: ch.difficulty, goal: ch.goal,
-      moveLimitTicks: ch.moveLimitTicks || 0, maxTicks: R.TICK_RATE * 300,
+      mechanics: ch.mechanics, moveLimitTicks: ch.moveLimitTicks || 0, maxTicks: R.TICK_RATE * 300,
     };
     const { cmds } = botCommands(cfg, R.TICK_RATE * 300);
     const r = R.simulateRun(cfg, cmds);
@@ -357,6 +358,60 @@ test('challenges are completable and constraints enforced', () => {
   R.applyCommand(s, { id: 'x', tick: 1, type: 'steer', dir: 1 });
   for (let i = 0; i < 200 && !s.terminal; i++) R.step(s);
   assert.equal(s.terminal.reason, 'move-limit');
+});
+
+test('Mud Garden has a reachable exit, shorter bounces and deterministic replays', () => {
+  const challenge = CHALLENGES.find(ch => ch.id === 'mud-garden');
+  const run = new RunSession(challenge);
+  const mud = run.state.platforms.filter(pad => pad.type === 'mud');
+  assert.ok(mud.length > 0);
+  assert.ok(mud.every(pad => pad.y >= 120 && pad.y < 500));
+  assert.ok(run.state.platforms.some(pad => pad.y >= 500 && pad.type === 'bud'));
+  const landing = R.createInitialState(challenge);
+  Object.assign(landing.player, { x: mud[0].x, y: mud[0].y + 1, vy: -200 });
+  assert.equal(R.step(landing)[0]?.ptype, 'mud');
+  assert.equal(landing.player.vy, landing.tier.bounceV * R.MUD_MULT);
+  assert.ok(landing.platforms.find(pad => pad.id === mud[0].id).alive);
+
+  const { cmds } = botCommands(challenge, R.TICK_RATE * 60);
+  for (const cmd of cmds) {
+    while (!run.finished && run.state.tick < cmd.tick - 1) run.tick();
+    run.steer(cmd.dir);
+  }
+  while (!run.finished && run.state.tick < R.TICK_RATE * 60) run.tick();
+  assert.equal(run.terminal?.reason, 'goal-reached');
+  assert.ok(run.tutorialEvents.some(event => event.ptype === 'mud'));
+  assert.equal(RunSession.replaySettle(run.buildEnvelope()).matchesTerminal, true);
+});
+
+test('Burst Garden: burst pads throw higher than a leaf, then pop; opt-in only; replays verify', () => {
+  const challenge = CHALLENGES.find(ch => ch.id === 'burst-garden');
+  const run = new RunSession(challenge);
+  const bursts = run.state.platforms.filter(pad => pad.type === 'burst');
+  assert.ok(bursts.length > 0);
+  assert.ok(run.state.platforms.some(pad => pad.type === 'bud' && pad.id > 0));
+
+  const landing = R.createInitialState(challenge);
+  Object.assign(landing.player, { x: bursts[0].x, y: bursts[0].y + 1, vy: -200 });
+  assert.equal(R.step(landing)[0]?.ptype, 'burst');
+  assert.equal(landing.player.vy, landing.tier.bounceV * R.BURST_MULT);
+  assert.ok(landing.player.vy > landing.tier.bounceV);
+  assert.equal(landing.platforms.find(pad => pad.id === bursts[0].id).alive, false);
+
+  // Opt-in: default mechanics and the daily never generate burst pads.
+  const plain = R.createInitialState({ seed: challenge.seed, difficulty: 'sprout', goal: { type: 'none', target: 0 } });
+  plain.player.y = 3000; R.generatePlatforms(plain);
+  assert.ok(!plain.platforms.some(pad => pad.type === 'burst'));
+
+  const { cmds } = botCommands(challenge, R.TICK_RATE * 90);
+  for (const cmd of cmds) {
+    while (!run.finished && run.state.tick < cmd.tick - 1) run.tick();
+    run.steer(cmd.dir);
+  }
+  while (!run.finished && run.state.tick < R.TICK_RATE * 90) run.tick();
+  assert.equal(run.terminal?.reason, 'goal-reached');
+  assert.ok(run.tutorialEvents.some(event => event.ptype === 'burst'));
+  assert.equal(RunSession.replaySettle(run.buildEnvelope()).matchesTerminal, true);
 });
 
 test('daily config is deterministic per UTC date', () => {
@@ -377,4 +432,111 @@ test('compareRuns implements documented tie-break order', () => {
   assert.ok(R.compareRuns(mk('fell', 100, 0, 100, 'a'), mk('fell', 100, 2, 100, 'b')) < 0);
   assert.ok(R.compareRuns(mk('fell', 100, 0, 90, 'b'), mk('fell', 100, 0, 100, 'a')) < 0);
   assert.ok(R.compareRuns(mk('fell', 100, 0, 100, 'a'), mk('fell', 100, 0, 100, 'b')) < 0);
+});
+
+/* ---------- wild garden mechanics (opt-in; existing seeds untouched) ---------- */
+
+const wild = (id) => CHALLENGES.find(ch => ch.id === id);
+function wildCfg(ch, over = {}) {
+  return { seed: ch.seed, difficulty: ch.difficulty, goal: ch.goal, mechanics: ch.mechanics, ...over };
+}
+
+test('wild challenges: the bot reaches the goal, replays verify, and plain seeds have no hazards', () => {
+  for (const id of ['pest-patch', 'tug-garden', 'rockfall', 'side-garden']) {
+    const ch = wild(id);
+    const cfg = wildCfg(ch, { maxTicks: R.TICK_RATE * 300 });
+    const { cmds } = botCommands(cfg, R.TICK_RATE * 300);
+    const r = R.simulateRun(cfg, cmds);
+    assert.equal(r.terminal.reason, 'goal-reached', id);
+    const run = new RunSession(ch);
+    for (const cmd of cmds) {
+      while (!run.finished && run.state.tick < cmd.tick - 1) run.tick();
+      run.steer(cmd.dir);
+    }
+    while (!run.finished && run.state.tick < R.TICK_RATE * 300) run.tick();
+    assert.equal(RunSession.replaySettle(run.buildEnvelope()).matchesTerminal, true, id);
+  }
+  const plain = R.createInitialState(simpleCfg());
+  for (let i = 0; i < 600; i++) R.step(plain);
+  assert.equal(plain.hazards.length, 0);
+});
+
+test('pests: a head bounce lifts and removes the pest, any other touch ends the run', () => {
+  const s = R.createInitialState(wildCfg(wild('pest-patch')));
+  const pest = s.hazards.find(h => h.kind === 'pest');
+  assert.ok(pest);
+  Object.assign(s.player, { x: pest.x, y: pest.y + 4, vy: -300 });
+  const ev = R.step(s);
+  assert.ok(ev.some(e => e.type === 'pest'));
+  assert.equal(pest.alive, false);
+  assert.ok(s.player.vy > 0 && s.chain >= 1);
+  const t = R.createInitialState(wildCfg(wild('pest-patch')));
+  const p2 = t.hazards.find(h => h.kind === 'pest');
+  Object.assign(t.player, { x: p2.x, y: p2.y - 5, vy: 300 });
+  assert.ok(R.step(t).some(e => e.type === 'pest-hit'));
+  assert.equal(t.terminal.reason, 'hazard');
+});
+
+test('wells tug sideways toward the well, rain bands shove, stones kill, fading pads blink', () => {
+  const w = R.createInitialState(wildCfg(wild('tug-garden')));
+  const well = w.hazards.find(h => h.kind === 'well');
+  assert.ok(well);
+  Object.assign(w.player, { x: well.x - 60, y: well.y, vx: 0, vy: 0 });
+  R.step(w);
+  assert.ok(w.player.vx > 0);
+  const far = R.createInitialState(wildCfg(wild('tug-garden')));
+  Object.assign(far.player, { x: 20, y: well.y + 600, vx: 0, vy: 0 });
+  far.hazards = [];
+  const bands = [];
+  for (let b = 0; b < 8; b++) {
+    const probe = R.createInitialState(wildCfg(wild('tug-garden')));
+    probe.hazards = [];
+    Object.assign(probe.player, { x: 240, y: 300 + b * R.RAIN_PERIOD + 50, vx: 0, vy: 0 });
+    R.step(probe);
+    bands.push(probe.player.vx);
+  }
+  assert.ok(bands.some(v => v !== 0));
+
+  const r = R.createInitialState(wildCfg(wild('rockfall')));
+  const stone = r.hazards.find(h => h.kind === 'stone');
+  assert.ok(stone);
+  r.tick = 0;
+  const at = (R.STONE_PERIOD - stone.phase) % R.STONE_PERIOD; // hy == top of the fall when tick+phase ≡ 0
+  r.tick = at - 1;
+  Object.assign(r.player, { x: stone.x, y: stone.y + R.STONE_FALL, vx: 0, vy: 0 });
+  assert.ok(R.step(r).some(e => e.type === 'rubble'));
+  assert.equal(r.terminal.reason, 'hazard');
+
+  const f = R.createInitialState(wildCfg(wild('rockfall'), { goal: { type: 'none', target: 0 } }));
+  const fade = f.platforms.find(p => p.type === 'fade');
+  assert.ok(fade);
+  const lit = new Set();
+  for (let i = 0; i < R.FADE_PERIOD; i++) { f.player.y = 5000; f.tick = i; f.player.vy = 1; R.step(f); lit.add(fade.lit); }
+  assert.deepEqual([...lit].sort(), [false, true]);
+});
+
+test('hungry vines eat a pad only when a spare pad on the row still leads on', () => {
+  const ch = wild('pest-patch');
+  const s = R.createInitialState(wildCfg(ch, { goal: { type: 'none', target: 0 } }));
+  let vined = null;
+  for (let i = 0; i < 4000 && !vined; i++) { s.player.y += 3; s.player.vy = 400; R.step(s); vined = s.platforms.find(p => p.vine === false && !p.alive); }
+  assert.ok(vined, 'a vine ate a pad');
+  assert.ok(s.platforms.some(p => p.alive && p.y === vined.y), 'the row keeps a spare pad');
+});
+
+test('side gardens: edge-gap spring pads with mote columns, always extra to the path', () => {
+  const ch = wild('side-garden');
+  const cfg = wildCfg(ch, { goal: { type: 'none', target: 0 } });
+  const s = R.createInitialState(cfg);
+  for (let i = 0; i < 3000; i++) { s.player.y += 2; s.player.vy = 300; R.step(s); }
+  const pockets = s.platforms.filter(p => p.secret);
+  assert.ok(pockets.length > 0);
+  assert.ok(pockets.every(p => p.type === 'spring' && (p.x < 40 || p.x > R.WORLD_WIDTH - 40)));
+  const t = R.createInitialState(wildCfg(ch));
+  const pk = (() => { for (let i = 0; i < 3000 && !t.platforms.some(p => p.secret); i++) { t.player.y += 2; t.player.vy = 300; R.step(t); } return t.platforms.find(p => p.secret); })();
+  const above = t.tokens.filter(k => R.wrapDist(k.x, pk.x) < 1 && k.y > pk.y);
+  assert.equal(above.length, 3);
+  const g = R.createInitialState(wildCfg(ch));
+  Object.assign(g.player, { x: pk.x, y: pk.y + 1, vy: -200 });
+  assert.ok(R.step(g).some(e => e.type === 'secret'));
 });

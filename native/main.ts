@@ -28,7 +28,7 @@ import { afterRender, clipboard, frame, levelSettings, onFixedUpdate, onPreferen
 import { isDown, onAction, onPointerButton, onPointerMove, onTouch, primaryPointer, vibrate } from "starhermit:input";
 import * as ui from "starhermit:ui";
 import { onSessionEnded, requestSignIn } from "starhermit:platform";
-import { Content, Progress, Rules, Session, type Challenge, type Command, type Lesson, type RunConfig, type RunSession, type SimEvent, type Stage, type State } from "./game.ts";
+import { Content, Ghost, Progress, Rules, Session, type FriendCode, type Challenge, type Command, type Lesson, type RunConfig, type RunSession, type SimEvent, type Stage, type State } from "./game.ts";
 import * as audio from "./audio.ts";
 import { N, S, T } from "./i18n.ts";
 import * as platform from "./platform.ts";
@@ -42,12 +42,12 @@ export type Machine = "title" | "countdown" | "active" | "paused" | "results";
 export type Mode = "journey" | "tutorial" | "daily" | "practice" | "challenge";
 export interface RunMeta {
   mode: Mode; label: () => string; theme: string; allowUndo: boolean; cfg: RunConfig;
-  stage?: Stage; challenge?: Challenge; lesson?: Lesson; tier?: string; seed?: number; par?: number;
+  stage?: Stage; challenge?: Challenge; lesson?: Lesson; tier?: string; seed?: number; par?: number; friend?: FriendCode;
 }
 export interface Results {
   score: { altitude: number; chainBonus: number; tokens: number; total: number };
   reason: string; isBest: boolean; best: number; prevBest: number; achievements: string[];
-  next: { label: () => string; act: () => void } | null; par: number | null; post: boolean;
+  next: { label: () => string; act: () => void } | null; par: number | null; post: boolean; code: string | null; short: { n: number; goal: number } | null;
 }
 
 /** main.js STATE_LABELS: the Status card's phase name. */
@@ -77,6 +77,8 @@ export const app = {
   tutorial: null as { def: Lesson; stepIdx: number; steerTicks: number } | null,
   /** The replay of the last run (main.js replayPlayback). */
   replay: null as { commands: Command[]; idx: number; checksum: string } | null,
+  /** The ghost climbing beside the run: a stored best or a friend's code, stepped on the same garden. */
+  ghost: null as { sim: State; commands: { tick: number; dir: number }[]; idx: number; alt: number; friend: boolean; passed: boolean } | null,
   /** The compact layouts' open drawer. */
   drawer: null as "left" | "right" | null,
   /** The practice screen's choices. */
@@ -94,8 +96,8 @@ const announcements: string[] = [];
 /** The live regions (ui.announce): joined and flushed once a frame. */
 export function announce(text: string): void { if (text) announcements.push(text); }
 export function click(): void { audio.event("click"); }
-export function toast(text: () => string): void {
-  ui.toast!(text(), { duration: 3.2, position: "bottom", offset: 90, style: "toast", dismissible: false });
+export function toast(text: () => string, duration = 3.2): void {
+  ui.toast!(text(), { duration, position: "bottom", offset: 90, style: "toast", dismissible: false });
 }
 /** Pure-touch devices (a phone may report no pointer before its first touch). */
 export function touchOnly(): boolean {
@@ -159,6 +161,27 @@ export function goalText(cfg: RunConfig, label: string): string {
   return T("{label}: collect {n} glow motes.", { label, n: g.target });
 }
 
+/** The garden a ghost belongs to: the same seed and rules, so a stored climb replays exactly. */
+function ghostId(meta: Omit<RunMeta, "cfg">): string | null {
+  if (meta.mode === "journey" && meta.stage) return meta.stage.id;
+  if (meta.mode === "challenge" && meta.challenge) return meta.challenge.id;
+  if (meta.mode === "daily") return `daily:${today()}`;
+  if (meta.mode === "practice" && meta.tier !== undefined && meta.seed !== undefined) return `practice:${meta.tier}:${meta.seed}`;
+  return null;
+}
+/** Steps the ghost to the live run's tick (its steering as recorded; the rules are the run's own). */
+function ghostTick(): void {
+  const g = app.ghost, s = app.sess?.state;
+  if (!g || !s || g.sim.terminal) return;
+  while (g.idx < g.commands.length && g.commands[g.idx]!.tick <= g.sim.tick + 1) g.sim.dir = g.commands[g.idx++]!.dir;
+  Rules.step(g.sim);
+  if (!g.passed && s.score.altitude > g.alt) {
+    g.passed = true;
+    announce(T("Passed the mark at {n} m!", { n: g.alt }));
+    toast(() => T("Passed the mark at {n} m!", { n: g.alt }));
+  }
+}
+
 function startRun(cfg: RunConfig, meta: Omit<RunMeta, "cfg">): void {
   const base = { ...cfg };
   let run = { ...cfg };
@@ -176,6 +199,17 @@ function startRun(cfg: RunConfig, meta: Omit<RunMeta, "cfg">): void {
   app.lb = null;
   app.replay = null;
   app.away = null;
+  app.ghost = null;
+  const gid = ghostId(meta);
+  if (gid) {
+    const stored = progress().ghosts[gid];
+    const src = meta.friend ? { alt: meta.friend.alt, commands: meta.friend.commands, friend: true }
+      : stored ? { alt: stored.alt, commands: Ghost.unpackCommands(stored.commands) ?? [], friend: false } : null;
+    if (src && src.alt > 0) app.ghost = { sim: Rules.createInitialState(run), commands: src.commands, idx: 0, alt: src.alt, friend: src.friend, passed: false };
+  }
+  render.setHopper(progress().hopper);
+  render.setMoon(progress().moon);
+  if (meta.mode !== "tutorial" && !Object.keys(progress().bests).length) { announce(T("Drag or hold the arrows to steer. Land on pads, grab glow motes, dodge thorns.")); toast(() => T("Drag or hold the arrows to steer. Land on pads, grab glow motes, dodge thorns."), 2.2); }
   summary = { springs: 0, maxChain: 0 };
   toggleDir = undefined;
   render.setTheme(meta.theme);
@@ -213,9 +247,15 @@ export function playDaily(): void {
 export function practiceSeed(text: string): number {
   return /^\d+$/.test(text) ? Number(text) >>> 0 : text.split("").reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 }
-export function playPractice(tier: string, seed: number): void {
+/** The Start button: a friend's code in the seed field races their ghost; anything else is a seed. */
+export function playPracticeText(tier: string, text: string): void {
+  const friend = Ghost.decodeCode(text);
+  if (friend) { app.practice.tier = friend.tier; playPractice(friend.tier, friend.seed, friend); } else playPractice(tier, practiceSeed(text));
+}
+export function playPractice(tier: string, seed: number, friend?: FriendCode): void {
   click();
   startRun({ seed, difficulty: tier, goal: { type: "none", target: 0 } }, {
+    friend,
     mode: "practice", label: () => T("Practice ({tier})", { tier: T(Rules.DIFFICULTY[tier]!.label) }),
     theme: Content.THEMES[seed % Content.THEMES.length]!.key, allowUndo: true, tier, seed,
   });
@@ -223,7 +263,7 @@ export function playPractice(tier: string, seed: number): void {
 }
 export function playChallenge(ch: Challenge): void {
   click();
-  startRun({ seed: ch.seed, difficulty: ch.difficulty, goal: ch.goal, moveLimitTicks: ch.moveLimitTicks || 0 }, {
+  startRun({ seed: ch.seed, difficulty: ch.difficulty, goal: ch.goal, moveLimitTicks: ch.moveLimitTicks || 0, mechanics: ch.mechanics }, {
     mode: "challenge", label: () => T("Challenge: {name}", { name: T(ch.name) }), theme: ch.theme, allowUndo: false, challenge: ch,
   });
   app.tutorial = null;
@@ -322,7 +362,10 @@ function onSimEvents(events: SimEvent[], state: State): void {
       }
       case "spring": audio.event("spring"); summary.springs++; summary.maxChain = Math.max(summary.maxChain, e.chain); break;
       case "token": audio.event("token"); break;
-      case "thorn": audio.event("thorn"); break;
+      case "thorn": case "pest-hit": case "rubble": audio.event("thorn"); break;
+      case "pest": audio.event("spring"); summary.maxChain = Math.max(summary.maxChain, e.chain); break;
+      case "vine": audio.event("crumble"); break;
+      case "secret": announce(T("Secret garden found!")); toast(() => T("Secret garden found!")); break;
       case "terminal":
         if (e.reason === "goal-reached") audio.event("goal");
         else if (e.reason === "fell") audio.event("fall");
@@ -336,7 +379,7 @@ function onSimEvents(events: SimEvent[], state: State): void {
 
 // ------------------------------------------------------------------ the end of a run
 const REASONS: Record<string, string> = {
-  fell: N("You fell below the garden."), hazard: N("Thorns got you."), "goal-reached": N("Goal reached!"),
+  fell: N("You fell below the garden."), hazard: N("Thorns got you."), pest: N("A pest got you."), rubble: N("A falling stone hit you."), "goal-reached": N("Goal reached!"),
   "move-limit": N("Steering budget spent."), "time-out": N("Out of time."),
 };
 function finishRun(): void {
@@ -355,7 +398,16 @@ function finishRun(): void {
   const score = { ...s.score, total: Rules.totalScore(s) };
   const p = progress();
   const id = meta.stage ? meta.stage.id : meta.mode;
-  const result = Progress.recordResult(p, meta.mode, id, score.total, s.terminal, today());
+  const result = Progress.recordResult(p, meta.mode === "challenge" ? `challenge:${meta.challenge?.id}` : meta.mode, id, score.total, s.terminal, today());
+  const commands = sess.buildEnvelope().commands.map((c) => ({ tick: c.tick, dir: c.dir }));
+  const gid = ghostId(meta);
+  if (gid && commands.length) Progress.recordGhost(p, gid, score.altitude, Ghost.packCommands(commands));
+  const wasMotes = p.motes;
+  for (const key of Progress.addMotes(p, score.tokens / Rules.TOKEN_SCORE, Content.HOPPERS)) {
+    const name = Content.HOPPERS.find((h) => h.key === key)?.name ?? key;
+    announce(T("New hopper unlocked: {name}!", { name: T(name) }));
+  }
+  if (wasMotes < Content.MOON_MOTES && p.motes >= Content.MOON_MOTES) { p.moon = true; announce(T("Moonlit garden backdrop unlocked!")); }
   const fresh = Progress.evaluateAchievements(p, {
     completed: result.completed, altitude: score.altitude, springs: summary.springs, maxChain: summary.maxChain, difficulty: meta.cfg.difficulty,
   }, platform.nowMs());
@@ -368,20 +420,48 @@ function finishRun(): void {
   if (meta.mode === "journey" && result.completed && meta.stage && meta.stage.index + 1 < Content.JOURNEY_STAGE_COUNT) {
     const st = Content.stageConfig(meta.stage.index + 1);
     next = { label: () => T("Next: {name}", { name: stageName(st) }), act: () => playStage(st) };
+  } else if (meta.mode === "challenge" && meta.challenge) {
+    const list = Content.CHALLENGES, nx = list[(list.findIndex((c) => c.id === meta.challenge!.id) + 1) % list.length]!;
+    next = { label: () => T("Next: {name}", { name: T(nx.name) }), act: () => playChallenge(nx) };
   } else if (meta.mode === "tutorial") next = { label: () => T("More lessons"), act: () => { click(); app.machine = "title"; app.sess = null; open("learn"); } };
   else next = { label: () => T("Journey"), act: () => { click(); app.machine = "title"; app.sess = null; open("journey"); } };
   const post = platform.signedIn() && (meta.mode === "journey" || meta.mode === "daily" || meta.mode === "challenge");
   app.results = {
-    score, reason: s.terminal!.reason, isBest: result.isBest, best: result.best, prevBest: result.prevBest, achievements: fresh, next,
+    score, reason: s.terminal!.cause ?? s.terminal!.reason, isBest: result.isBest, best: result.best, prevBest: result.prevBest, achievements: fresh, next,
     par: meta.par ?? null, post,
+    short: s.goal.type === "altitude" && !result.completed && s.goal.target > score.altitude ? { n: s.goal.target - score.altitude, goal: s.goal.target } : null,
+    code: (meta.mode === "practice" || meta.mode === "daily") && typeof meta.cfg.difficulty === "string" && commands.length
+      ? Ghost.encodeCode({ tier: meta.cfg.difficulty, seed: meta.cfg.seed, alt: score.altitude, commands }) : null,
   };
   open("results");
-  announce(T("Run over. {reason} Total score {n}.", { reason: T(REASONS[s.terminal!.reason] ?? s.terminal!.reason), n: score.total }));
+  announce(T("Run over. {reason} Total score {n}.", { reason: T(REASONS[s.terminal!.cause ?? s.terminal!.reason] ?? s.terminal!.reason), n: score.total }));
   if (post) {
     app.lb = "posting";
     const mine = app.results;
     void platform.postScore(score.total).then((r) => { if (app.results === mine) app.lb = r; });
   }
+}
+/** Results: the run's friend code on the clipboard (paste it in Practice's seed field to race this climb). */
+export function copyFriendCode(): void {
+  click();
+  const code = app.results?.code;
+  if (!code) return;
+  try { clipboard.writeText(code); toast(() => T("Friend code copied — paste it in Practice to race this climb.")); }
+  catch { toast(() => code); }
+}
+/** Profile: pick a hopper or switch the moonlit backdrop. */
+export function chooseHopper(key: string): void {
+  click();
+  const p = progress();
+  p.hopper = key;
+  render.setHopper(key);
+  platform.saveNow();
+}
+export function setMoon(on: boolean): void {
+  const p = progress();
+  p.moon = on;
+  render.setMoon(on);
+  platform.saveNow();
 }
 export function leaderboardLine(): string | null {
   const r = app.lb;
@@ -497,6 +577,8 @@ onStart(() => {
   render.setPalette(platform.options.cvdPalette);
   applyLook();
   render.setTheme(Content.THEMES[0]!.key);
+  render.setHopper(progress().hopper);
+  render.setMoon(progress().moon);
   open("title");
   announce(T("Skybound Spring loaded. Press Play to start climbing."));
 });
@@ -543,7 +625,8 @@ onFixedUpdate(() => {
   } else {
     sess.steer(steering());
     sess.tick();
-    if (!sess.terminal) sess.tick();
+    ghostTick();
+    if (!sess.terminal) { sess.tick(); ghostTick(); }
     tutorialTick();
   }
   audio.setIntensity(Math.min(1, sess.state.score.altitude / 1500));
@@ -570,7 +653,7 @@ onRender(__l10nRender(() => {
       const text = announcements.splice(0).join(" ").slice(0, 500);
       try { ui.announce(text); } catch { /* the runtime keeps the newest */ }
     }
-    render.draw(app.sess && app.machine !== "title" ? app.sess.state : null, frameDt);
+    render.draw(app.sess && app.machine !== "title" ? app.sess.state : null, frameDt, app.sess && (app.machine === "active" || app.machine === "paused" || app.machine === "countdown") && !app.replay && app.ghost ? { sim: app.ghost.sim, alt: app.ghost.alt } : null);
   });
 }));
 

@@ -7,29 +7,43 @@ board.
 
 ## Implementation
 
-A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.55.0** with
-`engine.minor=55` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
+A StarHermit engine **script game** (TypeScript on the host API), pinned to engine **1.57.0** with
+`engine.minor=57` (three.js r185 parity). `starhermit.txt` names the entry `native/main.ts`, the
 capabilities `platform, storage, clipboard`, the actions and their gamepad defaults, and
 `server=score-script.js`. Browsers open `index.html`, the engine's web loader that `npm run package`
 writes with `starhermit-files.json`; the same package plays natively in the StarHermit client.
 
-- `src/rules.js` — the deterministic rules, unchanged: 120 ticks a second, gravity and bounce per tier
+- `src/rules.js` — the deterministic rules: 120 ticks a second, gravity and bounce per tier
   (Sprout, Bloom, Storm), sideways steering with acceleration and the 480-unit wrapping world, the seeded
   platform generator (every row has a reachable landable pad; thorns never on the path), pad types leaf
   (bud), moving leaf (drift), brittle petal (crumb, one landing), spring blossom (×1.85 bounce), wisp (one
-  landing) and thorn (ends the run), glow motes (100 points), chains (+min(chain, 25) per higher landing),
+  landing) and thorn (ends the run), glow motes (100 points), chains (+min(chain, 25) × 5 per higher landing),
   goals (altitude, motes, time limit, steering budget) and the terminal reasons fell / hazard /
-  goal-reached / move-limit / time-out. Score = altitude/10 + chain bonus + motes.
+  goal-reached / move-limit / time-out. Score = altitude/10 + chain bonus + motes; each higher landing adds min(chain, 25) × 5 to the chain bonus.
 - `src/session.js` — the run session, unchanged: validated steer commands, periodic hashes, the replay
   envelope and the Practice undo stack (a snapshot at each landing).
 - `src/content.js` — five themes, the colour-vision palettes, 40 Journey stages (a mastery gate every
-  8th), two Challenges, four lessons, the Daily from the UTC date, five achievements.
+  8th), three Challenges, four lessons, the Daily from the UTC date, five achievements. Mud Garden is an 85 m challenge. Between 12 m and 50 m, round mud pads launch at 82% of normal takeoff speed, and the next row is closer vertically and horizontally.
+  Burst Garden (100 m) swaps some pads for bursting blossoms: a ×1.3 throw, then the pad pops.
+  Six more mechanics are opt-in per challenge (`mechanics`), generated from a hash of the seed and row height so they never touch the generator's random stream and plain seeds are unchanged: **pests** (a creature
+  beside the path; land on its head from above to bounce ×1.1 and drop it, any other touch ends the run), **pull wells** (a dark well within 130 units tugs the hopper sideways, peak 1100 units/s², below steering's 2500), **rain
+  shove** (a 400-tall band per 1200 of altitude pushes sideways at 900 units/s² for as long as the hopper is inside), **falling rubble** (a stone falls 560 units every 300 ticks; touching it ends the run), **fading pads**
+  (extra pads with a mote above them, solid for 100 of every 150 ticks) and **hungry vines** (the pad you climb toward is eaten when its row has a spare pad that still leads on). **Side gardens** (`secret`) tuck a spring
+  blossom with three motes over it into the screen's edge gap, reached by wrapping off the edge; it is always an extra. Pests and stones keep clear of the columns over the pads of their row and the row below, so a way
+  up never touches them. Hazards are saved in the run state and replay deterministically.
 - `src/progress.js` — the save model (below). `assets/strings.json` — the string tables (`strings.load`);
   the account strings are the engine's (`starhermit.*`).
 - `native/main.ts` — the state machine and input; `native/screens.ts` — the UI (`starhermit:ui`);
   `native/render.ts` — the garden (`starhermit:scene`); `native/audio.ts`; `native/platform.ts`;
   `native/quality.ts`; `native/style.ts` (styles from `tools/ui-style.css` → `assets/ui-style.json`);
   `native/i18n.ts`; `native/game.ts` (types over the JS modules).
+
+### Ghosts and height marks
+
+Each garden (Journey stage, Challenge, the day's Daily, a Practice tier and seed) keeps its highest finished climb as a ghost: the steering, packed as base-36 ticks with l / s / r (at most 700 changes, 30 gardens kept,
+the lowest dropped first; two devices keep the higher climb). Starting that garden again replays the ghost beside the live hopper on the same rules, a translucent hopper plus a gold height mark at its best altitude;
+the HUD shows "Your best: n m" and the live gap (+ ahead, − behind) and the run toasts when the mark is passed. A friend code replaces the stored ghost with the friend's (HUD "Friend: n m"). Watch replay shows neither. Lifetime glow motes (each run's motes
+over 100) and the picked hopper and backdrop are part of the save and merge by the higher total.
 
 ### Time
 
@@ -51,19 +65,20 @@ wash; the rails stay usable beside them.
 - **Learn**: four lessons (Find the Wind, Spring Blossoms, Drifting Leaves, Brittle Petals; ✓ when done).
   A lesson runs with a lesson bar (step n/total, the instruction, Skip lesson); steps check landings,
   spring landings or 120 steps steered one way. Finishing the steps records the lesson.
-- **Practice**: Sprout / Bloom / Storm, a shareable seed (digits are the seed; other text is hashed), Start.
+- **Practice**: Sprout / Bloom / Storm, a shareable seed (digits are the seed; other text is hashed; a pasted friend code races that player's ghost on their seed and difficulty), Start.
   Unranked, Restart and Undo to last landing (Z). Timing assistance lowers gravity 8 % here.
-- **Challenges**: Steady Hands (900 m within 45 steer-seconds) and Sky Sprint (700 m in 50 s).
+- **Challenges** (each keeps its own best, shown on its card; Results offers the next one): Steady Hands (900 m within 45 steer-seconds), Sky Sprint (700 m in 50 s), Mud Garden, Burst Garden, Pest Patch (pests and vines), Tug Garden (wells and rain) and Rockfall (falling stones and fading pads), each 200 m, and Side Garden (edge-gap pockets, 250 m).
 - **Daily**: one endless run per UTC day (the platform's clock when online, else the device's).
-- **Profile**: account line or guest note, achievements, the high-score board's top 10 (signed in), local bests.
+- **Profile**: account line or guest note, the Hoppers row (glow motes collected over all runs; Sprout, Ladybug at 30, Sunbeam at 100, Moonpetal at 250 — each a body colour and trim, picked from the row; the last also unlocks the Moonlit garden backdrop, a checkbox), achievements, the high-score board's top 10 (signed in), local bests.
 - **Pause**: ▶ Resume, Restart, Undo (Practice), Settings, Help, Leave run, mode and tick.
-- **Results**: headline and reason, the breakdown (altitude, chain bonus, glow motes, total), par,
-  best, unlocked achievements, the leaderboard line, Retry, Watch replay, the next recommendation
+- **Results**: headline and reason (Continue after a Challenge returns to the Challenges list), the breakdown (altitude, chain bonus, glow motes, total), par,
+  best, how many metres short of an altitude goal the run ended ("n m short of the g m goal."), unlocked achievements, the leaderboard line, Retry, Watch replay (on short landscape windows the buttons sit above the breakdown so Retry never needs scrolling), Copy friend code (Practice and Daily runs: puts `SB1~tier~seed~altitude~steering` on the clipboard), the next recommendation
   (Next: the following stage after a cleared stage, More lessons, or Journey), Continue.
 - **Watch replay**: the last run again at 4× from its recorded steering; at its end the state hash is
   compared with the run's ("Replay verified …" or "Replay mismatch") and the results show again
   (nothing is recorded or posted twice).
 - **Welcome back**: after the window was hidden more than 5 s during a run (the run paused when hidden).
+- **First run**: a player with no saved bests gets a one-line steering hint (spoken and as a light toast) when the countdown starts.
 - **Help**: the rules cards with the player's current key bindings. **Settings**: the game's options (below)
   and Open Options for the runtime's.
 
@@ -73,7 +88,7 @@ Picked from the window's logical size: from 1024 px wide two 240 px rails beside
 Objective and Progress cards; right: Actions — the phase's buttons — and Status with the cloud-save state);
 narrower windows keep the rails as drawers opened by the Objective / Actions chips at the playfield's top
 corners (one at a time; ✕, Escape or the scrim closes); portrait phones up to 700 px wide have no rails.
-During a run the HUD pill (altitude, score, chain, ⏸ Pause) sits at the playfield's top, the thumb tray
+During a run the HUD pill (altitude, score — left out on portrait phones, where Results shows it —, chain, the ghost mark, ⏸ Pause) sits at the playfield's top, the thumb tray
 (◀ ▶; both at the start when left-handed) under it, the lesson bar above the tray, captions and toasts at
 the bottom. Panels are at most 680 px wide and 90 % tall (94 % on short landscape), scrolling inside.
 
@@ -117,7 +132,7 @@ altitude / 1500) are rendered once into looping clips on the music bus.
 ## Platform
 
 - **Save**: the progress document (cleared stages with best scores, best per mode, achievements with
-  unlock times, days played, finished lessons) is the engine save; two devices merge (higher scores,
+  unlock times, days played, finished lessons, ghost climbs, lifetime glow motes, the picked hopper and backdrop) is the engine save; two devices merge (higher scores,
   earliest unlocks, unions). The browser build's cloud slot (`game:<slug>`, `{ v, savedAt, progress }`)
   shows as foreign and is merged and replaced once. The old settings KV values for the five game options
   are adopted (unless set since) and every old KV key is removed.
@@ -136,7 +151,7 @@ en-US, en-GB, es-419, es-ES, de-DE, fr-FR, fr-CA, pt-BR, it-IT, following the ru
   generator invariants, every Journey stage and challenge completable by the planning bot), progress
   (merge, results, achievements, foreign save, options), localization coverage.
 - `npm run test:native` — web index current, `tsc`, `starhermit check` with no warnings, and render-check
-  play scripts: Journey stage 1 won by keys then its replay verified (desktop), the first lesson on a
+  play scripts: Journey stage 1 won by keys on a compact viewport, then its replay and the Ascent 2 objective drawer, Mud Garden with touch steering and replay, the first lesson on a
   DPR-3 phone, Steady Hands on a short landscape phone, Practice with the drawers, pause, settings, help,
   undo, a mouse drag to a fall and the title's screens, and today's Daily (written at test time).
   `tools/gen-plays.mjs` writes the timed scripts from the bot (`tools/bot.mjs`).
@@ -162,9 +177,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 Cosmetic particle emitters use native GPU particles with automatic CPU fallback on devices or graphics tiers without GPU particle support.
 
-## Engine 1.55.0
+## Engine 1.57.0
 
-Browser play uses the WebGPU-only StarHermit 1.55.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the StarHermit 1.57.0 web runtime with WebGPU and WebGL 2 fallback. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -176,4 +191,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+Engine Options › Graphics exposes Auto and Custom graphics. Custom starts from the current Auto settings. Auto uses platform recommendations when available and local device detection otherwise. Players can disable performance samples and recommendations in Options › Online › Share performance data.

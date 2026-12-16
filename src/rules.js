@@ -26,8 +26,20 @@ export const FALL_MARGIN = 60;       // falling this far below camera bottom end
 export const GEN_AHEAD = 900;        // generate platforms this far above the player
 export const DRIFT_RANGE = 34;       // moving pads patrol ± this around spawn
 export const SPRING_MULT = 1.85;     // spring bounce velocity multiplier
+export const MUD_MULT = 0.82;        // mud reduces the speed of the next bounce
+export const BURST_MULT = 1.3;       // bursting blossom throws you harder, then pops
+export const BURST_RATIO = 0.35;     // share of rows that are burst pads when 'burst' is enabled
+export const PEST_BOUNCE = 1.1;      // bouncing off a pest's head
+export const WELL_RADIUS = 130;      // pull wells tug sideways inside this circle
+export const WELL_PULL = 1100;       // peak sideways acceleration of a well
+export const RAIN_PUSH = 900;        // sideways acceleration inside a rain band
+export const RAIN_PERIOD = 1200;     // one possible rain band per this much altitude
+export const STONE_FALL = 560;       // rubble falls this far before it restarts
+export const STONE_PERIOD = 300;     // ticks per rubble fall
+export const FADE_PERIOD = 150;      // fading pads are solid for 100 of these ticks
 export const TOKEN_SCORE = 100;
-export const MAX_CHAIN_AWARD = 25;   // cap on per-landing chain award
+export const MAX_CHAIN_AWARD = 25;   // cap on the chain step (the award is the step × CHAIN_WEIGHT)
+export const CHAIN_WEIGHT = 5;       // chain landings are worth this many points a step
 
 export const TERMINAL_REASONS = ['fell', 'goal-reached', 'move-limit', 'time-out', 'hazard'];
 
@@ -41,6 +53,8 @@ export const INVALID = {
 };
 
 export const PLATFORM_TYPES = ['bud', 'drift', 'crumb', 'spring', 'wisp', 'thorn'];
+// Opt-in (challenge mechanics only): mud, burst, fade (blinking pad), and the hazards
+// pest, well, rubble, vine and rain.
 // bud=normal, drift=moving, crumb=crumbling(one-use, sags), spring=high boost,
 // wisp=fragile one-use, thorn=hazard.
 
@@ -95,6 +109,11 @@ export function rngRange(rng, lo, hi) {
 }
 
 /** Circular horizontal distance in the wrapping world. */
+export function wrapSigned(d) {
+  d = ((d % WORLD_WIDTH) + WORLD_WIDTH) % WORLD_WIDTH;
+  return d > WORLD_WIDTH / 2 ? d - WORLD_WIDTH : d;
+}
+
 export function wrapDist(a, b) {
   let d = Math.abs(a - b) % WORLD_WIDTH;
   return Math.min(d, WORLD_WIDTH - d);
@@ -168,6 +187,8 @@ export function createInitialState(cfg) {
     lastRowType: 'bud',
     pendingThorn: null,
     lastRowPads: [],
+    hazards: [],
+    nextHazId: 1,
     rng,
     terminal: null,
     invalidCount: 0,
@@ -198,8 +219,9 @@ function pickPrimaryType(state, r) {
   const t = state.tier.ratios;
   const mech = state.mechanics;
   let roll = r;
+  // 'burst' is opt-in (challenge mechanics only), so existing seeds are untouched.
   const order = [
-    ['wisp', t.wisp], ['spring', t.spring], ['crumb', t.crumb], ['drift', t.drift],
+    ['burst', BURST_RATIO], ['wisp', t.wisp], ['spring', t.spring], ['crumb', t.crumb], ['drift', t.drift],
   ];
   for (const [type, ratio] of order) {
     if (mech.includes(type) && roll < ratio) return type;
@@ -217,6 +239,72 @@ export function maxRowDx(tier) {
   return tier.maxVx * (tRise + tFall) * 0.7;
 }
 
+/** Unit-interval hash of the row (a pure function of the seed and height, so the
+ * optional hazards never touch the generator's random stream). */
+function rowHash(state, y, salt) {
+  return fnv1a(state.seed + ':' + y.toFixed(2) + ':' + salt) / 4294967296;
+}
+
+const WILD = ['pest', 'well', 'rubble', 'fade', 'vine', 'rain', 'secret'];
+function addRowHazards(state, p, rowPads, prevPads, gap, maxDx) {
+  const m = state.mechanics;
+  if (!WILD.some(k => m.includes(k)) || state.genY < 150) return;
+  const y = state.genY;
+  const side = rowHash(state, y, 'side') < 0.5 ? -1 : 1;
+  const awayX = (d) => {
+    let x = p.x + side * d;
+    if (x < 30) x += 2 * d; else if (x > WORLD_WIDTH - 30) x -= 2 * d;
+    return Math.max(30, Math.min(WORLD_WIDTH - 30, x));
+  };
+  // Pests and rubble keep clear of the columns above the pads of this row and the one below,
+  // so there is always a way up that never touches them.
+  const clearX = (d) => {
+    for (const sd of [side, -side]) {
+      let x = p.x + sd * d;
+      if (x < 30 || x > WORLD_WIDTH - 30) continue;
+      if ([...rowPads, ...prevPads].every(q => wrapDist(x, q.x) > q.w / 2 + 80)) return x;
+    }
+    return null;
+  };
+  const pestX = m.includes('pest') && rowHash(state, y, 'pest') < 0.3 ? clearX(p.w / 2 + 110) : null;
+  if (pestX !== null) {
+    state.hazards.push({ id: state.nextHazId++, kind: 'pest', x: pestX, y: y - gap * 0.45, alive: true });
+  }
+  if (m.includes('well') && rowHash(state, y, 'well') < 0.22) {
+    state.hazards.push({ id: state.nextHazId++, kind: 'well', x: awayX(p.w / 2 + 110), y: y - gap * 0.5, alive: true });
+  }
+  const stoneX = m.includes('rubble') && rowHash(state, y, 'rubble') < 0.3 ? clearX(p.w / 2 + 100) : null;
+  if (stoneX !== null) {
+    state.hazards.push({ id: state.nextHazId++, kind: 'stone', x: stoneX, y, phase: Math.floor(rowHash(state, y, 'ph') * STONE_PERIOD), alive: true });
+  }
+  if (m.includes('fade') && rowHash(state, y, 'fade') < 0.4) {
+    const w2 = state.tier.width * 0.85;
+    const x2 = awayX(p.w / 2 + w2 / 2 + 24);
+    const phase = Math.floor(rowHash(state, y, 'fph') * FADE_PERIOD);
+    state.platforms.push({ id: state.nextPlatId++, x: x2, y, w: w2, type: 'fade', vx: 0, alive: true, phase, lit: true });
+    state.tokens.push({ id: state.nextTokenId++, x: x2, y: y + 46, taken: false });
+  }
+  // A side garden: a spring blossom tucked into the screen's edge gap (reached by flying off the
+  // edge and wrapping round) with a column of motes over it. Always an extra, never the path.
+  if (m.includes('secret') && state.genY >= 250 && rowHash(state, y, 'secret') < 0.14) {
+    const ex = p.x < WORLD_WIDTH / 2 ? WORLD_WIDTH - 24 : 24;
+    const w2 = state.tier.width * 0.8;
+    if ([...rowPads, ...prevPads].every(q => wrapDist(ex, q.x) > q.w / 2 + w2 / 2 + 20)) {
+      state.platforms.push({ id: state.nextPlatId++, x: ex, y, w: w2, type: 'spring', vx: 0, alive: true, secret: true });
+      for (let i = 1; i <= 3; i++) state.tokens.push({ id: state.nextTokenId++, x: ex, y: y + 46 * i + 40, taken: false });
+    }
+  }
+  if (m.includes('vine') && p.type === 'bud' && rowPads.length > 1 && rowHash(state, y, 'vine') < 0.6) p.vine = true;
+}
+
+/** The rain band's sideways direction (-1, 0 or 1) at an altitude: bands are 400 tall, one slot per RAIN_PERIOD. */
+export function rainAt(state, y) {
+  if (!state.mechanics.includes('rain')) return 0;
+  const band = Math.floor((y - 300) / RAIN_PERIOD);
+  if (band < 0 || y - 300 - band * RAIN_PERIOD >= 400 || rowHash(state, band, 'rain') >= 0.7) return 0;
+  return rowHash(state, band, 'rdir') < 0.5 ? -1 : 1;
+}
+
 export function generatePlatforms(state) {
   const t = state.tier;
   const maxDx = maxRowDx(t);
@@ -225,12 +313,16 @@ export function generatePlatforms(state) {
     // the next row must be a static pad with a tighter gap and horizontal
     // offset — otherwise a drift pad that wandered off would be a soft lock.
     const afterOneUse = state.lastRowType === 'crumb' || state.lastRowType === 'wisp';
-    const gapMax = afterOneUse ? t.gapMax * 0.75 : t.gapMax;
-    const dxMax = afterOneUse ? maxDx * 0.6 : maxDx;
+    const afterMud = state.lastRowType === 'mud';
+    const shortGap = afterOneUse || afterMud;
+    const gapMax = afterMud ? t.gapMax * 0.68 : afterOneUse ? t.gapMax * 0.75 : t.gapMax;
+    const dxMax = shortGap ? maxDx * 0.6 : maxDx;
     const gap = rngRange(state.rng, t.gapMin, gapMax);
     state.genY += gap;
     let type = pickPrimaryType(state, rngNext(state.rng));
-    if (afterOneUse && (type === 'drift' || type === 'crumb' || type === 'wisp')) type = 'bud';
+    if (shortGap && (type === 'drift' || type === 'crumb' || type === 'wisp')) type = 'bud';
+    const inMudDistrict = state.mechanics.includes('mud') && state.genY >= 120 && state.genY < 500;
+    if (inMudDistrict) type = 'mud';
     const w = t.width * (type === 'spring' ? 0.8 : 1);
     // Bound horizontal travel from the previous row so the path is always
     // reachable within one bounce (see maxRowDx).
@@ -259,7 +351,7 @@ export function generatePlatforms(state) {
           x2 = x + (x2 >= x ? 1 : -1) * ((w + w2) / 2 + 8);
           x2 = Math.max(lo, Math.min(hi, x2));
         }
-        state.platforms.push({ id: state.nextPlatId++, x: x2, y: state.genY, w: w2, type: 'bud', vx: 0, alive: true });
+        state.platforms.push({ id: state.nextPlatId++, x: x2, y: state.genY, w: w2, type: inMudDistrict ? 'mud' : 'bud', vx: 0, alive: true });
         rowPads.push({ x: x2, w: w2 });
       }
     }
@@ -279,6 +371,7 @@ export function generatePlatforms(state) {
         state.platforms.push({ id: state.nextPlatId++, x: x2, y: pt.y, w: pt.w2, type: 'thorn', vx: 0, alive: true });
       }
     }
+    addRowHazards(state, p, rowPads, state.lastRowPads || [], gap, maxDx);
     state.lastRowPads = rowPads;
     if (rngNext(state.rng) < t.tokenRate) {
       state.tokens.push({ id: state.nextTokenId++, x, y: state.genY + 46, taken: false });
@@ -297,6 +390,7 @@ export function generatePlatforms(state) {
   if (state.platforms.length > 400) {
     state.platforms = state.platforms.filter(p => p.y > floor || (p.alive && p.y > state.player.y - 400));
   }
+  if (state.hazards.length > 200) state.hazards = state.hazards.filter(h => h.alive && h.y > floor);
   if (state.tokens.length > 200) {
     state.tokens = state.tokens.filter(k => !k.taken && k.y > floor);
   }
@@ -381,6 +475,19 @@ export function step(state) {
     }
   }
 
+  // Wild-garden forces: pull wells and rain bands push the hopper sideways.
+  if (state.hazards.length || state.mechanics.includes('rain')) {
+    let push = 0;
+    for (const h of state.hazards) {
+      if (h.kind !== 'well' || !h.alive) continue;
+      const dx = wrapSigned(h.x - state.player.x), dy = h.y - state.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d < WELL_RADIUS && d > 1) push += Math.sign(dx) * WELL_PULL * (1 - d / WELL_RADIUS);
+    }
+    push += rainAt(state, state.player.y) * RAIN_PUSH;
+    if (push) state.player.vx = Math.max(-t.maxVx * 1.25, Math.min(t.maxVx * 1.25, state.player.vx + push * DT));
+  }
+
   // Horizontal motion with wrap (classic screen-wrap, documented in help).
   state.player.x += state.player.vx * DT;
   if (state.player.x < -PLAYER_RADIUS) state.player.x += WORLD_WIDTH + PLAYER_RADIUS * 2;
@@ -404,13 +511,26 @@ export function step(state) {
     }
   }
 
+  // Fading pads blink; a vine eats the pad you are climbing toward when the row has a
+  // spare pad that still leads on.
+  for (const p of state.platforms) {
+    if (p.type === 'fade') p.lit = ((state.tick + p.phase) % FADE_PERIOD) < 100;
+    if (p.vine && p.alive && state.player.vy > 0 && state.player.y >= p.y - 220 && state.player.y < p.y) {
+      const spare = state.platforms.find(q => q !== p && q.alive && q.y === p.y && q.type !== 'thorn');
+      const onward = spare && state.platforms.some(q => q.alive && q.y > p.y && q.y < p.y + state.tier.gapMax + 1 &&
+        q.type !== 'thorn' && wrapDist(q.x, spare.x) <= maxRowDx(state.tier));
+      p.vine = false;
+      if (onward) { p.alive = false; events.push({ type: 'vine', id: p.id, x: p.x, y: p.y }); }
+    }
+  }
+
   // Landing: falling and crossed a platform top this tick.
   // Horizontal distance is circular: the world wraps at the edges, so a pad
   // near one edge is landable while crossing the opposite edge.
   if (state.player.vy < 0) {
     let hit = null;
     for (const p of state.platforms) {
-      if (!p.alive) continue;
+      if (!p.alive || (p.type === 'fade' && !p.lit)) continue;
       if (prevY >= p.y && state.player.y <= p.y &&
           wrapDist(state.player.x, p.x) <= p.w / 2 + PLAYER_RADIUS * 1.2) {
         if (!hit || p.y > hit.y) hit = p;
@@ -425,17 +545,48 @@ export function step(state) {
         return events;
       }
       const springy = hit.type === 'spring';
-      state.player.vy = springy ? t.bounceV * SPRING_MULT : t.bounceV;
-      if (hit.type === 'crumb' || hit.type === 'wisp') hit.alive = false;
+      const multiplier = springy ? SPRING_MULT : hit.type === 'mud' ? MUD_MULT : hit.type === 'burst' ? BURST_MULT : 1;
+      state.player.vy = t.bounceV * multiplier;
+      if (hit.type === 'crumb' || hit.type === 'wisp' || hit.type === 'burst') hit.alive = false;
       // Chain: consecutive landings on successively higher distinct platforms.
       if (hit.id !== state.lastLandId) {
         state.chain = hit.y > state.lastLandY ? state.chain + 1 : 1;
         state.lastLandId = hit.id;
         state.lastLandY = hit.y;
         state.landings++;
-        state.score.chainBonus += Math.min(state.chain, MAX_CHAIN_AWARD);
+        state.score.chainBonus += Math.min(state.chain, MAX_CHAIN_AWARD) * CHAIN_WEIGHT;
       }
       events.push({ type: springy ? 'spring' : 'land', id: hit.id, ptype: hit.type, chain: state.chain, y: hit.y });
+      if (hit.secret) events.push({ type: 'secret', id: hit.id, x: hit.x, y: hit.y });
+    }
+  }
+
+  // Pests: bounce on a head from above; touch one any other way and the run ends.
+  for (const h of state.hazards) {
+    if (!h.alive || h.kind === 'well') continue;
+    if (h.kind === 'stone') {
+      h.hy = h.y + STONE_FALL * (1 - ((state.tick + h.phase) % STONE_PERIOD) / STONE_PERIOD);
+      if (wrapDist(state.player.x, h.x) < 20 && Math.abs(state.player.y - h.hy) < 20) {
+        state.terminal = { reason: 'hazard', tick: state.tick, cause: 'rubble' };
+        events.push({ type: 'rubble', id: h.id }, { type: 'terminal', reason: 'hazard' });
+        return events;
+      }
+      continue;
+    }
+    const dx = wrapDist(state.player.x, h.x);
+    if (state.player.vy < 0 && prevY >= h.y && state.player.y <= h.y + 10 && dx < 30) {
+      h.alive = false;
+      state.player.vy = state.tier.bounceV * PEST_BOUNCE;
+      state.chain = h.y > state.lastLandY ? state.chain + 1 : 1;
+      state.lastLandY = h.y;
+      state.lastLandId = -h.id;
+      state.landings++;
+      state.score.chainBonus += Math.min(state.chain, MAX_CHAIN_AWARD) * CHAIN_WEIGHT;
+      events.push({ type: 'pest', id: h.id, chain: state.chain, y: h.y, x: h.x });
+    } else if (dx < 20 && Math.abs(state.player.y - h.y) < 18) {
+      state.terminal = { reason: 'hazard', tick: state.tick, cause: 'pest' };
+      events.push({ type: 'pest-hit', id: h.id }, { type: 'terminal', reason: 'hazard' });
+      return events;
     }
   }
 
@@ -559,6 +710,7 @@ export function stripState(state) {
     nextPlatId: state.nextPlatId, nextTokenId: state.nextTokenId,
     genY: state.genY, lastRowX: state.lastRowX, lastRowType: state.lastRowType,
     lastRowPads: state.lastRowPads,
+    hazards: state.hazards, nextHazId: state.nextHazId,
     pendingThorn: state.pendingThorn, rng: { s: state.rng.s }, terminal: state.terminal,
     invalidCount: state.invalidCount, landings: state.landings,
     goal: state.goal, moveLimitTicks: state.moveLimitTicks,
@@ -590,6 +742,8 @@ export function deserializeState(json) {
     rng: makeRng(data.rng.s >>> 0),
     platforms: data.platforms.map(p => ({ ...p })),
     tokens: data.tokens.map(k => ({ ...k })),
+    hazards: (data.hazards || []).map(h => ({ ...h })),
+    nextHazId: data.nextHazId || 1,
     queue: data.queue.map(q => ({ ...q })),
     seenIds: [...(data.seenIds || [])],
     score: { ...data.score },

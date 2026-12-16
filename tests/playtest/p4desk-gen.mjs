@@ -1,0 +1,15 @@
+import { plan, keyLines } from '../../tools/gen-plays.mjs';
+import { CHALLENGES } from '../../src/content.js';
+const c=(id)=>CHALLENGES.find(x=>x.id===id);
+const cf=(s)=>({seed:s.seed,difficulty:s.difficulty,goal:s.goal,mechanics:s.mechanics,moveLimitTicks:s.moveLimitTicks||0});
+const L=['# viewport 1440x900@1','until 300 Skybound Spring','frames 10'];
+let n=1;const sv=()=>'save p4desk-'+String(n++).padStart(2,'0');
+const keys=(id,mid)=>{const p=plan(cf(c(id)));console.error(id,p.terminal.reason);let f=0,done=false;const o=[];
+ for(const l of keyLines(p.dirs)){o.push(l);const m=l.match(/^frames (\d+)/);f+=m?+m[1]+1:1;if(mid&&!done&&f>=330){o.push(sv());done=true;}}return o;};
+const start=(name)=>['click Challenges',`until 100 ${name}`,'frames 10',`click =Attempt — ${name}`,'until 300 Go!','frames 60'];
+L.push('click Challenges','until 100 Pest Patch','frames 10',sv(),'click =Back','frames 10');
+L.push(...start('Pest Patch'),...keys('pest-patch',false),'until 1500 Goal reached!','frames 20',sv(),'click =Continue','frames 20');
+L.push(...start('Rockfall'),...keys('rockfall',false),'until 1500 Goal reached!','frames 20',sv());
+L.push('click Retry','until 300 Go!','frames 60',...keys('rockfall',true),'until 1500 Goal reached!','frames 20',sv());
+L.push('click =Continue','frames 20','click Challenges','until 100 Pest Patch','frames 10','key PageDown 3','frames 20',sv(),'key PageDown 3','frames 20',sv(),'click =Back','frames 10','click Profile','frames 30',sv());
+console.log(L.join('\n'));

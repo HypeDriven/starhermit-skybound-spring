@@ -44,9 +44,9 @@ export const THEMES = [
 
 /** Color-vision-safe gameplay palette overrides (platform-type colors). */
 export const CVD_PALETTES = {
-  default: { bud: 0x58b368, drift: 0x3fa7d6, crumb: 0xc98a4b, spring: 0xe457a0, wisp: 0xb8b8d0, thorn: 0xd93b3b, token: 0xffd94d },
-  deuteranopia: { bud: 0x4d9de0, drift: 0xf0c808, crumb: 0x8c6a4a, spring: 0xe457a0, wisp: 0xc0c0d8, thorn: 0x7a3bd9, token: 0xfff4a0 },
-  tritanopia: { bud: 0x4dc0a8, drift: 0xd94f70, crumb: 0xa88860, spring: 0x3fa7d6, wisp: 0xc8c8c8, thorn: 0xe8b400, token: 0xffffff },
+  default: { bud: 0x58b368, drift: 0x3fa7d6, crumb: 0xc98a4b, spring: 0xe457a0, wisp: 0xb8b8d0, thorn: 0xd93b3b, mud: 0x65405a, burst: 0xff8a3d, fade: 0x9be8e0, pest: 0xc23b5a, well: 0x2a1538, stone: 0x8a8a96, token: 0xffd94d },
+  deuteranopia: { bud: 0x4d9de0, drift: 0xf0c808, crumb: 0x8c6a4a, spring: 0xe457a0, wisp: 0xc0c0d8, thorn: 0x7a3bd9, mud: 0x423941, burst: 0xff6f00, fade: 0xe0e0ff, pest: 0xb35c00, well: 0x1c1c3a, stone: 0x9a9a9a, token: 0xfff4a0 },
+  tritanopia: { bud: 0x4dc0a8, drift: 0xd94f70, crumb: 0xa88860, spring: 0x3fa7d6, wisp: 0xc8c8c8, thorn: 0xe8b400, mud: 0x50364d, burst: 0xf5f0a0, fade: 0xd0f0ff, pest: 0x7a3bd9, well: 0x2a1a2a, stone: 0x909090, token: 0xffffff },
 };
 
 /* ---------------- journey stages ----------------
@@ -120,6 +120,48 @@ export const CHALLENGES = [
     description: 'Reach 700 altitude before the clock runs out. Keep bouncing, keep climbing.',
     difficulty: 'bloom', goal: { type: 'altitude', target: 700, timeLimitTicks: TICK_RATE * 50 },
     seed: fnv1a('challenge-sky-sprint'), theme: 'dusk-canopy', version: CONTENT_VERSION,
+  },
+  {
+    id: 'mud-garden', name: 'Mud Garden', type: 'altitude',
+    description: 'Reach 85m. Dark, round mud pads shorten your bounce. Aim for the next low pad.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 85 },
+    mechanics: ['bud', 'mud'],
+    seed: fnv1a('challenge-mud-garden'), theme: 'dawn-meadow', version: CONTENT_VERSION,
+  },
+  {
+    id: 'burst-garden', name: 'Burst Garden', type: 'altitude',
+    description: 'Reach 100m. Bursting blossoms throw you high, then pop. There is no going back down to them.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 100 },
+    mechanics: ['bud', 'burst'],
+    seed: fnv1a('challenge-burst-garden'), theme: 'cloud-terrace', version: CONTENT_VERSION,
+  },
+  {
+    id: 'pest-patch', name: 'Pest Patch', type: 'altitude',
+    description: 'Reach 200m. Land on a pest\'s head to bounce off it; touch one any other way and the run ends. Hungry vines eat the pad you were aiming for.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 200 },
+    mechanics: ['bud', 'pest', 'vine'],
+    seed: fnv1a('challenge-pest-patch'), theme: 'dusk-canopy', version: CONTENT_VERSION,
+  },
+  {
+    id: 'tug-garden', name: 'Tug Garden', type: 'altitude',
+    description: 'Reach 200m. Dark wells tug you sideways and rain bands shove you. Keep steering.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 200 },
+    mechanics: ['bud', 'well', 'rain'],
+    seed: fnv1a('challenge-tug-garden'), theme: 'frostline', version: CONTENT_VERSION,
+  },
+  {
+    id: 'rockfall', name: 'Rockfall', type: 'altitude',
+    description: 'Reach 200m. Stones fall through the garden, and winking pads vanish while you rise. Dodge the rubble.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 200 },
+    mechanics: ['bud', 'rubble', 'fade'],
+    seed: fnv1a('challenge-rockfall'), theme: 'night-bloom', version: CONTENT_VERSION,
+  },
+  {
+    id: 'side-garden', name: 'Side Garden', type: 'altitude',
+    description: 'Reach 250m. Fly off the screen edge to find hidden blossoms and a column of motes, then bounce back to the climb.',
+    difficulty: 'sprout', goal: { type: 'altitude', target: 250 },
+    mechanics: ['bud', 'spring', 'secret'],
+    seed: fnv1a('challenge-side-garden'), theme: 'cloud-terrace', version: CONTENT_VERSION,
   },
 ];
 
@@ -212,3 +254,14 @@ export function masteryTrack(progress) {
     completed: !!(progress && progress.stagesCompleted && progress.stagesCompleted[s.id]),
   }));
 }
+
+/* ---------------- earned looks ---------------- */
+
+/** Hoppers unlock at a lifetime glow-mote total (progress.motes); the last one also earns the moonlit backdrop. */
+export const HOPPERS = [
+  { key: 'sprout', name: 'Sprout', motes: 0 },
+  { key: 'ladybug', name: 'Ladybug', motes: 30 },
+  { key: 'sunbeam', name: 'Sunbeam', motes: 100 },
+  { key: 'moonpetal', name: 'Moonpetal', motes: 250 },
+];
+export const MOON_MOTES = 250;

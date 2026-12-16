@@ -1,0 +1,28 @@
+# A Practice run steered off the pad to a fall: the results offer a friend code; Retry on the same garden
+# races the stored ghost (HUD "Your best"); then the Profile's Hoppers row.
+# viewport 844x390@2
+until 300 Skybound Spring
+frames 10
+touch =Practice
+until 100 Seed (shareable):
+touch =Start practice run
+until 300 Go!
+frames 60
+swipe 65% 45% 20% 45% 120
+until 600 Run over
+until 60 Copy friend code
+save ghost-results
+touch =Copy friend code
+until 60 Friend code copied
+touch =Retry
+until 300 Go!
+frames 40
+until 60 Your best
+save ghost-hud
+touch =⏸ Pause
+until 60 Leave run
+touch =Leave run
+until 60 Profile
+touch =Profile
+until 60 Hoppers
+save hoppers-profile

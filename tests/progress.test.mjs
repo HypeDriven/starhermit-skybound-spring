@@ -8,7 +8,7 @@ import * as P from '../src/progress.js';
 
 test('normalize keeps the old progress fields and drops junk', () => {
   const p = P.normalize({ stagesCompleted: { 'stage-01': 320, bad: 'x' }, bests: { daily: '410' }, achievements: { 'first-ascent': 1700000000000 }, daysPlayed: ['2026-10-02', '2026-10-01', '2026-10-01', 4], tutorialsDone: ['steer-basics'], extra: 1 });
-  assert.deepEqual(p, { stagesCompleted: { 'stage-01': 320 }, bests: { daily: 410 }, achievements: { 'first-ascent': 1700000000000 }, daysPlayed: ['2026-10-01', '2026-10-02'], tutorialsDone: ['steer-basics'] });
+  assert.deepEqual(p, { stagesCompleted: { 'stage-01': 320 }, bests: { daily: 410 }, achievements: { 'first-ascent': 1700000000000 }, daysPlayed: ['2026-10-01', '2026-10-02'], tutorialsDone: ['steer-basics'], motes: 0, hopper: 'sprout', moon: false, ghosts: {} });
   assert.deepEqual(P.normalize(null), P.blank());
   assert.deepEqual(P.normalize([1, 2]), P.blank());
 });
@@ -45,7 +45,7 @@ test('recordResult and evaluateAchievements follow session.js', () => {
 
 test("the browser build's cloud slot reads as progress", () => {
   const text = JSON.stringify({ v: 1, savedAt: 1700000000000, progress: { stagesCompleted: { 'stage-03': 700 }, bests: { journey: 700 }, achievements: {}, daysPlayed: ['2026-09-30'], tutorialsDone: [] } });
-  assert.deepEqual(P.readForeign(text), { stagesCompleted: { 'stage-03': 700 }, bests: { journey: 700 }, achievements: {}, daysPlayed: ['2026-09-30'], tutorialsDone: [] });
+  assert.deepEqual(P.readForeign(text), { stagesCompleted: { 'stage-03': 700 }, bests: { journey: 700 }, achievements: {}, daysPlayed: ['2026-09-30'], tutorialsDone: [], motes: 0, hopper: 'sprout', moon: false, ghosts: {} });
   assert.equal(P.readForeign('not json'), null);
   assert.equal(P.readForeign(''), null);
   assert.equal(P.readForeign(null), null);
@@ -57,4 +57,34 @@ test('options: only well-typed values; the old settings keys are legacy', () => 
   assert.deepEqual(P.pickOptions({ cvdPalette: 'sepia' }), {});
   for (const k of ['music', 'graphics', 'leftHanded', 'analyticsConsent', 'ui.language', 'audio.options', 'graphics.gpu.x']) assert.ok(P.isLegacyKey(k), k);
   assert.ok(!P.isLegacyKey('something-else'));
+});
+
+import { encodeCode, decodeCode, packCommands, unpackCommands } from '../src/ghost.js';
+import { HOPPERS } from '../src/content.js';
+
+test('friend codes round-trip and reject anything else', () => {
+  const commands = [{ tick: 3, dir: -1 }, { tick: 400, dir: 0 }, { tick: 1200, dir: 1 }];
+  assert.deepEqual(unpackCommands(packCommands(commands)), commands);
+  const code = encodeCode({ tier: 'bloom', seed: 77, alt: 412.4, commands });
+  assert.deepEqual(decodeCode(code), { tier: 'bloom', seed: 77, alt: 412, commands });
+  for (const bad of ['', 'hello', 'SB1~nope~1~2~', 'SB1~bloom~1~2~zz', 'SB1~bloom~1~2~5l.3r', 'SB2~bloom~1~2~']) assert.equal(decodeCode(bad), null, bad);
+});
+
+test('ghosts keep the higher climb per garden, merge by height, and motes unlock hoppers', () => {
+  const p = P.blank();
+  assert.equal(P.recordGhost(p, 'practice:bloom:1', 100, '3r'), true);
+  assert.equal(P.recordGhost(p, 'practice:bloom:1', 90, '4l'), false);
+  assert.equal(p.ghosts['practice:bloom:1'].commands, '3r');
+  const q = P.blank();
+  P.recordGhost(q, 'practice:bloom:1', 150, '5l');
+  q.motes = 40; q.moon = true;
+  const m = P.merge(p, q);
+  assert.equal(m.ghosts['practice:bloom:1'].alt, 150);
+  assert.equal(m.motes, 40);
+  assert.equal(m.moon, true);
+  assert.deepEqual(P.addMotes(p, 35, HOPPERS), ['ladybug']);
+  assert.deepEqual(P.addMotes(p, 70, HOPPERS), ['sunbeam']);
+  for (let i = 0; i < 40; i++) P.recordGhost(p, 'g' + i, i, '');
+  assert.ok(Object.keys(p.ghosts).length <= P.MAX_GHOSTS);
+  assert.equal(P.same(P.normalize(JSON.parse(JSON.stringify(p))), p), true);
 });

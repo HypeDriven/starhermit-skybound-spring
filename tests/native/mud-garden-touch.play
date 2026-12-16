@@ -1,0 +1,23 @@
+# viewport 844x390@2
+until 300 Skybound Spring
+frames 10
+touch =Challenges
+until 100 Mud Garden
+touch =Attempt — Mud Garden
+until 300 Go!
+frames 60
+touch =Objective
+until 60 reach 85m altitude.
+save mud-garden-objective
+touch =Close panel #2
+touch =⏸ Pause
+until 60 Leave run
+touch =▶ Resume
+swipe 65% 45% 30% 45% 30
+until 180 Score 3
+save mud-garden-steered
+swipe 65% 45% 20% 45% 120
+until 240 Run over
+touch =Watch replay
+until 600 Replay verified
+save mud-garden-replay

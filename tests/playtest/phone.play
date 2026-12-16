@@ -1,0 +1,31 @@
+# viewport 390x844@2
+until 300 Skybound Spring
+frames 10
+touch Profile
+frames 20
+save phone-03-profile
+hold Escape
+frames 2
+release Escape
+frames 20
+save phone-03b-after-escape
+touch Play
+until 300 Go!
+frames 50
+save phone-05-start
+touch =⏸ Pause
+frames 10
+save phone-06-pause
+touch =▶ Resume
+frames 20
+swipe 50% 60% 40% 60% 6
+frames 20
+save phone-07-small-steer
+swipe 50% 60% 60% 60% 6
+frames 20
+swipe 50% 60% 40% 60% 6
+frames 20
+save phone-08-mid
+swipe 50% 60% 5% 60% 200
+until 600 Run over
+save phone-09-over

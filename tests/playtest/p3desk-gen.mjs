@@ -1,0 +1,14 @@
+import { plan, keyLines } from '../../tools/gen-plays.mjs';
+import { CHALLENGES } from '../../src/content.js';
+const c=(id)=>CHALLENGES.find(x=>x.id===id);
+const cf=(s)=>({seed:s.seed,difficulty:s.difficulty,goal:s.goal,mechanics:s.mechanics,moveLimitTicks:s.moveLimitTicks||0});
+const L=['# viewport 1440x900@1','until 300 Skybound Spring','frames 10'];
+let n=1;const sv=()=>'save p3desk-'+String(n++).padStart(2,'0');
+const run=(id,name,win,tail)=>{const p=plan(cf(c(id)));console.error(id,p.terminal);
+ L.push('click Challenges',`until 100 ${name}`,'frames 10',`click =Attempt — ${name}`,'until 300 Go!','frames 60',sv(),...keyLines(p.dirs),`until 1500 ${win?'Goal reached!':'Run over'}`,'frames 20',sv(),...tail);};
+run('pest-patch','Pest Patch',true,['click =Continue','frames 20']);
+run('rockfall','Rockfall',true,['click =Continue','frames 20']);
+run('side-garden','Side Garden',false,['click =Continue','frames 20']);
+L.push('click Challenges','until 100 Tug Garden','frames 10','click =Attempt — Tug Garden','until 300 Go!','frames 120','hold ArrowRight','until 900 Run over','release ArrowRight','frames 20',sv(),'click =Continue','frames 20');
+L.push('click Challenges','until 100 Pest Patch','frames 10',sv(),'click =Attempt — Pest Patch','until 300 Go!','frames 90','until 60 Your best',sv(),'frames 150',sv(),'frames 150',sv());
+console.log(L.join('\n'));

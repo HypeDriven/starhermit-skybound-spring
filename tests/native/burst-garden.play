@@ -1,0 +1,11 @@
+# viewport 844x390@2
+until 300 Skybound Spring
+frames 10
+touch =Challenges
+until 100 Burst Garden
+touch =Attempt — Burst Garden
+until 300 Go!
+frames 60
+touch =Objective
+until 60 reach 100m altitude.
+save burst-garden-objective

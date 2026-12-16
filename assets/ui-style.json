@@ -529,7 +529,7 @@
       }
     },
     ".toast": {
-      "background": "#121e30f0",
+      "background": "#f7fbf4f2",
       "radius": 10,
       "shadow": {
         "y": 6,
@@ -545,7 +545,7 @@
     },
     ".toast-text": {
       "text": {
-        "color": "#f3f7fb",
+        "color": "#1d2433",
         "size": 14,
         "align": "center"
       }

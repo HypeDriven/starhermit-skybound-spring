@@ -298,6 +298,13 @@ function disposeTree(root: Object3D): void {
 
 // -- the hopper -------------------------------------------------------------------------------------------
 let player: Group | null = null;
+let hopperKey = "sprout";
+const HOPPER_LOOK: Record<string, { body: number; leaf: number; sheen: number }> = {
+  sprout: { body: 0x8ed06a, leaf: 0x4f9e4f, sheen: 0xeaffd0 },
+  ladybug: { body: 0xd8362f, leaf: 0x2a2a2e, sheen: 0xffd0c8 },
+  sunbeam: { body: 0xffd23f, leaf: 0xff9f1c, sheen: 0xfff4c2 },
+  moonpetal: { body: 0xb9a4f2, leaf: 0x6b5bd1, sheen: 0xf0e8ff },
+};
 const eyeMat = new MeshBasicMaterial({ color: 0x1a2030 });
 const glintMat = new MeshBasicMaterial({ color: 0xffffff });
 function makeHopper(k: number): Group {
@@ -313,6 +320,27 @@ function makeHopper(k: number): Group {
   leaf2.position.set(-3, PLAYER_RADIUS + 4, 2);
   leaf2.rotation.z = -0.7;
   g.add(leaf2);
+  const accent = new MeshBasicMaterial({ color: hopperKey === "ladybug" ? 0x1a1a1a : 0xffffff });
+  if (hopperKey === "ladybug") {
+    for (const [x, y] of [[-6, 6], [6, 7], [0, -4], [-7, -5], [7, -4]] as const) {
+      const spot = new Mesh(new SphereGeometry(2.4, 8, 6), accent);
+      spot.position.set(x, y, PLAYER_RADIUS * 0.8);
+      g.add(spot);
+    }
+  } else if (hopperKey === "sunbeam") {
+    for (let i = 0; i < 8; i++) {
+      const ray = new Mesh(new ConeGeometry(2.6, 9, 6), playerLeafMat!);
+      const a = (i / 8) * Math.PI * 2;
+      ray.position.set(Math.cos(a) * (PLAYER_RADIUS + 5), Math.sin(a) * (PLAYER_RADIUS + 5), -2);
+      ray.rotation.z = a - Math.PI / 2;
+      g.add(ray);
+    }
+  } else if (hopperKey === "moonpetal") {
+    const crescent = new Mesh(new CylinderGeometry(7, 7, 2, 16, 1, false, 0, Math.PI * 1.4), accent);
+    crescent.rotation.x = Math.PI / 2;
+    crescent.position.set(-PLAYER_RADIUS * 0.9, PLAYER_RADIUS + 3, 0);
+    g.add(crescent);
+  }
   for (const sx of [-1, 1]) {
     const eye = new Mesh(new SphereGeometry(2.2, 10, 8), eyeMat);
     eye.position.set(sx * 4.5, 3, PLAYER_RADIUS * 0.82);
@@ -324,6 +352,18 @@ function makeHopper(k: number): Group {
   g.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; });
   return g;
 }
+
+/** The earned hopper (content.js HOPPERS): a new body colour and trim. */
+export function setHopper(key: string): void {
+  const k = HOPPER_LOOK[key] ? key : "sprout";
+  if (k === hopperKey) return;
+  hopperKey = k;
+  if (look) applyBudgetAssets();
+}
+/** The moonlit garden backdrop (earned with the last hopper). */
+let moonOn = false;
+let moon: Sprite | null = null;
+export function setMoon(on: boolean): void { moonOn = on; if (moon) moon.visible = on; }
 
 /** _applyBudgetAssets: the hopper and the background materials at the budget, the surface textures. */
 function applyBudgetAssets(): void {
@@ -338,8 +378,9 @@ function applyBudgetAssets(): void {
   const pose = player ? { p: player.position.clone(), r: player.rotation.clone(), s: player.scale.clone() } : null;
   if (player) { scene.remove(player); disposeTree(player); }
   for (const m of [playerMat, playerLeafMat, cloudMat, stalkMat, leafMat]) m?.dispose();
-  playerMat = litMaterial({ color: 0x8ed06a, roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: 0xeaffd0 }, true);
-  playerLeafMat = litMaterial({ color: 0x4f9e4f, roughness: 0.55 });
+  const hl = HOPPER_LOOK[hopperKey] ?? HOPPER_LOOK.sprout!;
+  playerMat = litMaterial({ color: hl.body, roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.3, sheen: 0.4, sheenColor: hl.sheen }, true);
+  playerLeafMat = litMaterial({ color: hl.leaf, roughness: 0.55 });
   player = makeHopper(b.segments);
   if (pose) { player.position.copy(pose.p); player.rotation.copy(pose.r); player.scale.copy(pose.s); }
   scene.add(player);
@@ -559,7 +600,13 @@ function updateEnvironment(force: boolean): void {
 // -- pads and motes ----------------------------------------------------------------------------------------
 const padViews = new Map<number, Mesh>();
 const tokenViews = new Map<number, Mesh>();
+const hazardViews = new Map<number, Mesh>();
+const rainViews = new Map<number, Mesh>();
 function clearViews(): void {
+  for (const v of hazardViews.values()) scene.remove(v);
+  hazardViews.clear();
+  for (const v of rainViews.values()) scene.remove(v);
+  rainViews.clear();
   for (const v of padViews.values()) scene.remove(v);
   padViews.clear();
   for (const v of tokenViews.values()) scene.remove(v);
@@ -573,19 +620,31 @@ function materialFor(type: string): Lit {
   if (!m) {
     const o: LitParams = { color: p[type] ?? p.bud!, roughness: 0.6 };
     if (type === "wisp") { o.transparent = true; o.opacity = 0.7; }
+    if (type === "fade" || type === "fadeoff") { o.color = p.fade!; o.transparent = true; o.opacity = type === "fade" ? 0.85 : 0.18; }
+    if (type === "pest") { o.color = p.pest!; o.roughness = 0.4; }
+    if (type === "stone") { o.color = p.stone!; o.roughness = 0.9; }
+    if (type === "well") { o.color = p.well!; o.transparent = true; o.opacity = 0.8; }
     if (type === "thorn") { o.color = p.thorn!; o.roughness = 0.35; }
     if (!detailed) m = litMaterial(o);
     else {
-      if (type === "bud" || type === "drift" || type === "wisp") o.map = veinTex;
+      if (type === "bud" || type === "drift" || type === "wisp" || type === "fade" || type === "fadeoff") o.map = veinTex;
       if (type === "crumb") { o.map = petalTex; o.roughness = 0.85; }
       if (type === "spring") { o.emissive = p.spring!; o.emissiveIntensity = 0.18; o.sheen = 0.6; o.sheenColor = 0xffffff; }
       if (type !== "crumb") { o.clearcoat = type === "thorn" ? 0.8 : 0.55; o.clearcoatRoughness = 0.35; }
       m = litMaterial(o, true);
     }
+    if (type === "fade" || type === "fadeoff") (m as unknown as { depthWrite: boolean }).depthWrite = false;
     mats[k] = m;
   }
   return m;
 }
+const geoPest = new SphereGeometry(15, 14, 10);
+const geoEye = new SphereGeometry(3.4, 8, 6);
+const geoHorn = new ConeGeometry(3, 10, 6);
+const hornMat = new MeshBasicMaterial({ color: 0x2a1020 });
+const geoStone = new IcosahedronGeometry(14, 0);
+const geoWell = new CylinderGeometry(46, 46, 3, 28);
+const geoRain = new BoxGeometry(WORLD_WIDTH, 400, 2);
 function padGeometry(type: string, w: number): BufferGeometry {
   const k = type + ":" + Math.round(w / 4);
   let g = geoCache[k];
@@ -593,7 +652,8 @@ function padGeometry(type: string, w: number): BufferGeometry {
     const qw = Math.round(w / 4) * 4;
     const sk = look!.budget.segments;
     if (type === "crumb") g = petalGeometry(qw, qw * 0.5);
-    else if (type === "spring") g = blossomGeometry(qw * 0.55, sk);
+    else if (type === "mud") g = new CylinderGeometry(qw / 2, qw * 0.42, 10, seg(16, sk, 8));
+    else if (type === "spring" || type === "burst") g = blossomGeometry(qw * 0.55, sk);
     else if (type === "thorn") g = thornGeometry(qw);
     else g = leafGeometry(qw, Math.min(46, qw * 0.5), 12, sk);
     geoCache[k] = g;
@@ -643,6 +703,7 @@ function syncViews(state: State): void {
     if (!v) { v = makePadView(p); padViews.set(p.id, v); scene.add(v); }
     v.position.x = p.x;
     v.position.y = p.y;
+    if (p.type === "fade") v.material = materialFor(p.lit ? "fade" : "fadeoff");
     v.rotation.z = sway && p.type !== "thorn" ? Math.sin(time * 1.3 + (v.userData.phase as number)) * 0.03 : 0;
   }
   for (const [id, v] of padViews) if (!seen.has(id)) { scene.remove(v); padViews.delete(id); }
@@ -656,11 +717,55 @@ function syncViews(state: State): void {
     v.rotation.y = time * 2 + k.id;
   }
   for (const [id, v] of tokenViews) if (!seenT.has(id)) { scene.remove(v); tokenViews.delete(id); }
+  const seenH = new Set<number>();
+  for (const h of state.hazards ?? []) {
+    const hy = h.kind === "stone" ? (h.hy ?? h.y + 560) : h.y;
+    if (!h.alive || hy < state.camY - 60 || hy > state.camY + FRAMING.VIEW_HEIGHT + 260) continue;
+    seenH.add(h.id);
+    let v = hazardViews.get(h.id);
+    if (!v) {
+      v = new Mesh(h.kind === "pest" ? geoPest : h.kind === "stone" ? geoStone : geoWell, materialFor(h.kind));
+      if (h.kind === "well") v.rotation.x = Math.PI / 2 - 0.25;
+      if (h.kind === "pest") {
+        for (const sx of [-1, 1]) {
+          const eye = new Mesh(geoEye, glintMat);
+          eye.position.set(sx * 6, 4, 13);
+          const horn = new Mesh(geoHorn, hornMat);
+          horn.position.set(sx * 8, 14, 0);
+          horn.rotation.z = -sx * 0.4;
+          v.add(eye, horn);
+        }
+      }
+      v.castShadow = h.kind !== "well";
+      hazardViews.set(h.id, v); scene.add(v);
+    }
+    v.position.set(h.x, hy + (h.kind === "pest" ? Math.sin(time * 3 + h.id) * 5 : 0), 0);
+    if (h.kind === "stone") v.rotation.set(time * 2 + h.id, time * 1.5, 0);
+    if (h.kind === "well") v.scale.setScalar(1 + (animated() ? Math.sin(time * 2 + h.id) * 0.06 : 0));
+  }
+  for (const [id, v] of hazardViews) if (!seenH.has(id)) { scene.remove(v); hazardViews.delete(id); }
+  const seenR = new Set<number>();
+  if (state.mechanics.includes("rain")) {
+    for (let band = Math.max(0, Math.floor((state.camY - 700) / 1200)); band <= Math.floor((state.camY + 1500) / 1200); band++) {
+      const y0 = 300 + band * 1200;
+      const dir = Rules.rainAt(state, y0 + 1);
+      if (!dir) continue;
+      seenR.add(band);
+      let v = rainViews.get(band);
+      if (!v) {
+        v = new Mesh(geoRain, new MeshBasicMaterial({ color: 0x6fb8ff, transparent: true, opacity: 0.16, depthWrite: false }));
+        v.position.set(WORLD_WIDTH / 2, y0 + 200, -30);
+        rainViews.set(band, v); scene.add(v);
+      }
+      v.position.x = WORLD_WIDTH / 2 + (animated() ? ((time * 40 * dir) % 24) : 0);
+    }
+  }
+  for (const [id, v] of rainViews) if (!seenR.has(id)) { scene.remove(v); rainViews.delete(id); }
 }
 
 // -- sparkle bursts: one emitter per colour and size step (a colour applies to live particles too; instance size is per emitter) ---
 const sparkMat = new PointsMaterial({ size: 7, color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
-const SPARK_SIZES = [0.95, 1.45]; // the old 0.8 to 1.6 per spark, in two steps
+const SPARK_SIZES = [1.2]; // one size per colour: a GPU emitter holds 4 of the game's 32 render targets, so 6 colours + the pollen fit (28)
 const SPARK_COLORS = [0xdfffc8, 0xffe066, 0xffc0dd, 0xfff09a, 0xff6a6a, 0xa0ffd8];
 const sparkEmitters = new Map<number, GPUParticleEmitter[]>();
 SPARK_COLORS.forEach((color, c) => sparkEmitters.set(color, SPARK_SIZES.map((size, i) => {
@@ -681,11 +786,9 @@ function burst(x: number, y: number, color: number, count: number, spread = 60):
   if (reducedMotion || !look) return;
   const b = look.budget.burst;
   const n = Math.min(count, look.particles === "high" ? b : Math.round(b / 2));
-  const [small, large] = sparkEmitters.get(color)!;
-  for (const [e, k] of [[small!, n >> 1], [large!, n - (n >> 1)]] as const) {
-    e.set({ velocity: [0, spread * 0.8, 0], velocitySpread: [spread, spread * 0.8, 0] });
-    e.burst(k, [x, y, 10]);
-  }
+  const [e] = sparkEmitters.get(color)!;
+  e!.set({ velocity: [0, spread * 0.8, 0], velocitySpread: [spread, spread * 0.8, 0] });
+  e!.burst(n, [x, y, 10]);
 }
 function shakeCamera(amount: number): void { if (!reducedMotion) shake = Math.max(shake, amount); }
 
@@ -705,6 +808,9 @@ export function handleEvents(events: SimEvent[], state: State): void {
         break;
       case "token": burst(state.player.x, state.player.y, 0xfff09a, 12, 70); break;
       case "thorn": burst(state.player.x, state.player.y, 0xff6a6a, 24, 120); shakeCamera(8); break;
+      case "pest": playerSquash = 1.2; burst(e.x, e.y + 6, 0xffc0dd, 14, 90); break;
+      case "pest-hit": case "rubble": burst(state.player.x, state.player.y, 0xff6a6a, 24, 120); shakeCamera(8); break;
+      case "vine": burst(e.x, e.y, 0xa0ffd8, 10, 60); break;
       case "terminal":
         if (e.reason === "goal-reached") burst(state.player.x, state.player.y, 0xa0ffd8, 40, 160);
         if (e.reason === "fell") shakeCamera(5);
@@ -743,7 +849,10 @@ export function resetRun(): void {
 }
 
 /** render(state, dt): the hopper and the pads from the rules state, the spring camera, the background, the shadow fit. */
-export function draw(state: State | null, dt: number): void {
+const ghostMat = new MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.7, depthWrite: false });
+const markMat = new MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.55, depthWrite: false });
+let ghostMesh: Mesh | null = null, markMesh: Mesh | null = null;
+export function draw(state: State | null, dt: number, ghost: { sim: State; alt: number } | null = null): void {
   if (!look || !player) return;
   if (!reducedMotion) time += dt;
   if (state) {
@@ -755,6 +864,24 @@ export function draw(state: State | null, dt: number): void {
     const squash = reducedMotion ? 0 : playerSquash;
     player.scale.set(1 + squash * 0.25, 1 - squash * 0.3, 1);
     syncViews(state);
+    if (!ghostMesh) {
+      ghostMesh = new Mesh(new SphereGeometry(PLAYER_RADIUS * 1.35, 16, 12), ghostMat);
+      markMesh = new Mesh(new BoxGeometry(WORLD_WIDTH, 2.5, 1), markMat);
+      scene.add(ghostMesh); scene.add(markMesh);
+    }
+    ghostMesh.visible = !!ghost && !ghost.sim.terminal;
+    markMesh!.visible = !!ghost;
+    if (ghost) {
+      ghostMesh.position.set(ghost.sim.player.x, ghost.sim.player.y + PLAYER_RADIUS, FRAMING.PLAYER_Z - 2);
+      markMesh!.position.set(WORLD_WIDTH / 2, ghost.alt * 10, -2);
+    }
+    if (!moon) {
+      moon = new Sprite(new SpriteMaterial({ map: dotTex, color: 0xe6ecff, transparent: true, opacity: 0.55, depthWrite: false }));
+      moon.scale.setScalar(300);
+      moon.visible = moonOn;
+      scene.add(moon);
+    }
+    moon.position.set(WORLD_WIDTH * 0.8, state.camY + 520, -1500);
     const target = state.camY + FRAMING.CAM_LOOK_AHEAD;
     const omega = 6;
     camVel += (-omega * omega * (camY - target) - 2 * omega * camVel) * dt;
@@ -763,6 +890,7 @@ export function draw(state: State | null, dt: number): void {
     // before the first run the title shows the empty garden (the old page's hopper sat at the left edge: hidden)
     player.visible = false;
   }
+  if (!state) { if (ghostMesh) ghostMesh.visible = false; if (markMesh) markMesh.visible = false; }
   // back on the title the last run's pads and hopper stay where they were, as the old page left them
   shake = Math.max(0, shake - dt * 26);
   const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;

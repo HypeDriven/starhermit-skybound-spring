@@ -1,0 +1,7 @@
+# viewport 390x844@2
+until 300 Skybound Spring
+frames 10
+save title
+touch =Challenges
+until 100 Pest Patch
+save challenges

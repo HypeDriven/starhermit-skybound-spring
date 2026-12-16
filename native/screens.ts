@@ -40,9 +40,9 @@ import { N, S, T } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import * as render from "./render.ts";
 import {
-  STATE_LABELS, app, click, copyInvite, goalText, later, leaderboardLine, leaveRun, open, openOverlay, openProfile, overlayBack,
-  pauseRun, playChallenge, playDaily, playLesson, playPractice, playStage, practiceSeed, progress, quickPlay, replayRun, resetTutorials,
-  restartRun, resumeRun, signIn, skipLesson, stageName, stageRect, toTitle, today, touchOnly, uiRects, undo,
+  STATE_LABELS, app, chooseHopper, click, copyFriendCode, copyInvite, goalText, later, leaderboardLine, leaveRun, open, openOverlay, openProfile, overlayBack,
+  pauseRun, playChallenge, playDaily, playLesson, playPracticeText, playStage, progress, quickPlay, replayRun, resetTutorials,
+  restartRun, resumeRun, setMoon, signIn, skipLesson, stageName, stageRect, toTitle, today, touchOnly, uiRects, undo,
 } from "./main.ts";
 
 // ------------------------------------------------------------------ layout
@@ -269,16 +269,25 @@ function drawers(L: Layout): void {
 }
 
 // ------------------------------------------------------------------ run chrome
+/** The ghost's mark and the live gap to it (+ ahead of the ghost, − behind). */
+function ghostLabel(s: { score: { altitude: number } }, compact: boolean): string {
+  const g = app.ghost!;
+  const gap = s.score.altitude - Math.floor(g.sim.maxY / 10);
+  if (compact) return `👻 ${gap >= 0 ? "+" : "−"}${Math.abs(gap)}`;
+  const base = g.friend ? T("Friend: {n} m", { n: g.alt }) : T("Your best: {n} m", { n: g.alt });
+  return `${base} ${gap >= 0 ? "+" : "−"}${Math.abs(gap)}`;
+}
 function hud(L: Layout): void {
   const s = app.sess!.state;
-  const items = [`${s.score.altitude} m`, T("Score {n}", { n: Rules.totalScore(s) }), s.chain > 1 ? T("Chain ×{n}", { n: s.chain }) : ""];
+  const items = [`${s.score.altitude} m`, L.phone ? "" : T("Score {n}", { n: Rules.totalScore(s) }), s.chain > 1 ? (L.phone ? `×${s.chain}` : T("Chain ×{n}", { n: s.chain })) : "",
+    app.ghost && !app.replay ? ghostLabel(s, L.phone) : ""].filter((t) => t !== "");
   const live = app.machine === "active" && app.screen === null && !app.replay;
   const w = lastSize.get("hud") ?? 300;
   const r = ui.place("hud", { anchor: "top-start", x: L.sx + Math.max(4, (L.sw - w) / 2), y: 8 }, () => {
     const box = ui.row("hud-row", () => {
-      items.forEach((t, i) => ui.style(__l10nStyle("hud-item"), __l10nStyle({ minWidth: 56 })).id(`hud-${i}`).label(t));
+      items.forEach((t, i) => ui.style(__l10nStyle("hud-item"), __l10nStyle({ minWidth: L.phone ? 0 : 56 })).id(`hud-${i}`).label(t));
       if (ui.style(__l10nStyle("btn-small")).id("btn-pause-hud").button(T("⏸ Pause")) && fresh()) later(() => { ui.setFocus(null); if (live) pauseRun(); });
-    }, { style: "hud", spacing: 12, align: "center" });
+    }, { style: "hud", spacing: L.phone ? 8 : 12, align: "center" });
     lastSize.set("hud", box.width / L.sc);
   });
   uiRects.push(r);
@@ -286,7 +295,7 @@ function hud(L: Layout): void {
   ui.place("mirror", { anchor: "top-start", x: L.sx, y: 0 }, () => { ui.widget(mirrorText(), { role: "image", size: { width: 1, height: 1 } }); });
 }
 const PAD_NAMES: Record<string, string> = {
-  bud: N("leaf pad"), drift: N("moving leaf"), crumb: N("brittle petal"), spring: N("spring blossom"), wisp: N("wisp pad"), thorn: N("THORN hazard"),
+  bud: N("leaf pad"), drift: N("moving leaf"), crumb: N("brittle petal"), spring: N("spring blossom"), wisp: N("wisp pad"), thorn: N("THORN hazard"), mud: N("mud pad"), burst: N("burst blossom"), fade: N("winking pad"),
 };
 /** GameRenderer.boardMirror. */
 function mirrorText(): string {
@@ -509,10 +518,11 @@ function practiceScreen(w: number): void {
   const label = T("Seed (shareable):");
   const lw = textWidth(label, "text");
   const fieldW = Math.min(200, w - (lw + 8 <= w - 140 ? lw + 8 : 0));
-  const field = (): void => { pr.seed = ui.textField("practice-seed", pr.seed, { maxChars: 12, width: fieldW, placeholder: T("Practice seed") }); };
+  const field = (): void => { pr.seed = ui.textField("practice-seed", pr.seed, { maxChars: 4000, width: fieldW, placeholder: T("Practice seed") }); };
   if (lw + 8 + 140 <= w) ui.row("seed-row", () => { ui.style(__l10nStyle("text")).label(label); field(); }, { spacing: 8, align: "center" });
   else { ui.style(__l10nStyle("text")).label(label); field(); }
-  button({ id: "btn-practice-start", text: T("Start practice run"), style: "btn-primary", act: () => playPractice(pr.tier, practiceSeed(pr.seed)) });
+  para(T("Paste a friend code here to race their ghost."), w, "small");
+  button({ id: "btn-practice-start", text: T("Start practice run"), style: "btn-primary", act: () => playPracticeText(pr.tier, pr.seed) });
   backButton();
 }
 
@@ -523,6 +533,8 @@ function challengesScreen(w: number): void {
       heading("h2", T(c.name), w - 24);
       para(T(c.description), w - 24, "text");
       para(T("Difficulty: {tier} · Ranked: no · Expected: under 2 minutes", { tier: T(Rules.DIFFICULTY[c.difficulty]!.label) }), w - 24, "small");
+      const best = progress().bests[`challenge:${c.id}`];
+      if (best) para(T("best {n}", { n: best }), w - 24, "unlocked");
       button({ id: `challenge-${i + 1}`, text: T("Attempt"), style: "btn-primary", name: `${T("Attempt")} — ${T(c.name)}`, act: () => playChallenge(c) });
     }, { style: "help-card", width: w, spacing: 6 });
   });
@@ -536,6 +548,13 @@ function profileScreen(w: number): void {
     para(T("Account: {name}", { name: platform.displayName() }), w, "text", "profile-account");
     para(T("Cloud save: {state}", { state: T(SYNC[platform.syncState() ?? "guest"]!) }), w, "small", "profile-sync");
   } else para(T("Guest — progress stays on this device."), w, "text", "profile-account");
+  heading("h2", T("Hoppers"), w);
+  para(T("Glow motes collected: {n}", { n: p.motes }), w, "muted", "profile-motes");
+  flow("hopper-flow", w, Content.HOPPERS.map((h) => ({
+    id: `hopper-${h.key}`, text: p.motes >= h.motes ? T(h.name) : T("{name} (🔒 {n} motes)", { name: T(h.name), n: h.motes }),
+    selected: p.hopper === h.key, disabled: p.motes < h.motes, act: () => chooseHopper(h.key),
+  })));
+  if (p.motes >= Content.MOON_MOTES) check("moon-backdrop", T("Moonlit garden backdrop"), p.moon, w, (v) => setMoon(v));
   heading("h2", T("Achievements"), w);
   for (const a of Content.ACHIEVEMENTS) {
     const got = !!p.achievements[a.key];
@@ -569,14 +588,27 @@ function pauseScreen(w: number): void {
 }
 
 const REASON_TEXT: Record<string, string> = {
-  fell: N("You fell below the garden."), hazard: N("Thorns got you."), "goal-reached": N("Goal reached!"),
+  fell: N("You fell below the garden."), hazard: N("Thorns got you."), pest: N("A pest got you."), rubble: N("A falling stone hit you."), "goal-reached": N("Goal reached!"),
   "move-limit": N("Steering budget spent."), "time-out": N("Out of time."),
 };
 function resultsScreen(w: number): void {
   const R = app.results;
   if (!R) return;
   heading("h1", R.reason === "goal-reached" ? T("🌼 Goal reached!") : T("Run over"), w);
-  para(T(REASON_TEXT[R.reason] ?? R.reason), w, "result-reason", "results-reason");
+  if (R.reason !== "goal-reached") para(T(REASON_TEXT[R.reason] ?? R.reason), w, "result-reason", "results-reason");
+  if (R.short) para(T("{n} m short of the {goal} m goal.", R.short), w, "muted", "results-short");
+  // short landscape windows: the buttons come first, so Retry never sits below the fold
+  const early = layoutNow().short;
+  const buttons = (): void => {
+    const list: Btn[] = [
+      { id: "btn-retry", text: T("Retry"), style: "btn-primary", act: restartRun },
+      { id: "btn-replay", text: T("Watch replay"), act: replayRun },
+    ];
+    if (R.code) list.push({ id: "btn-copy-code", text: T("Copy friend code"), act: copyFriendCode });
+    if (R.next) list.push({ id: "btn-next", text: R.next.label(), act: R.next.act });
+    flow("results-row", w, list);
+  };
+  if (early) buttons();
   const rows: [string, number, boolean][] = [
     [T("Altitude"), R.score.altitude, false], [T("Chain bonus"), R.score.chainBonus, false], [T("Glow motes"), R.score.tokens, false], [T("Total"), R.score.total, true],
   ];
@@ -596,13 +628,8 @@ function resultsScreen(w: number): void {
   para(T("Score saved to your local bests."), w, "small");
   const lb = leaderboardLine();
   if (R.post && lb) para(lb, w, "muted", "results-lb");
-  const list: Btn[] = [
-    { id: "btn-retry", text: T("Retry"), style: "btn-primary", act: restartRun },
-    { id: "btn-replay", text: T("Watch replay"), act: replayRun },
-  ];
-  if (R.next) list.push({ id: "btn-next", text: R.next.label(), act: R.next.act });
-  flow("results-row", w, list);
-  button({ id: "btn-continue", text: T("Continue"), act: () => { click(); toTitle(); } });
+  if (!early) buttons();
+  button({ id: "btn-continue", text: T("Continue"), act: () => { click(); const ch = app.run?.mode === "challenge"; toTitle(); if (ch) open("challenges"); } });
 }
 
 function countdownScreen(w: number): void {

@@ -123,6 +123,6 @@
 .tutorial-step { color: var(--accentstrong); font-size: 16px; font-weight: 700; }
 .captions { background: #000000b3; border-radius: 8px; padding: 2px 10px; }
 .captions-text { color: #ffffff; font-size: 13.6px; }
-.toast { background: #121e30f0; border-radius: 10px; padding: 10px 16px; box-shadow: 0 6px 20px #00000059; }
-.toast-text { color: #f3f7fb; font-size: 14px; text-align: center; }
+.toast { background: #f7fbf4f2; border-radius: 10px; padding: 10px 16px; box-shadow: 0 6px 20px #00000059; }
+.toast-text { color: #1d2433; font-size: 14px; text-align: center; }
 .thumb-btn-on { background: var(--accent); border-radius: 12px; }

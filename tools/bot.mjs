@@ -44,8 +44,9 @@ function controlToward(s, p) {
 function dirForThornDodge(s, floorY = -Infinity) {
   const t = s.tier;
   const apex = apexOf(s);
-  for (const p of s.platforms) {
-    if (!p.alive || p.type !== 'thorn') continue;
+  const hazards = (s.hazards || []).filter(h => h.alive && h.kind === 'stone')
+    .map(h => ({ ...h, y: h.kind === 'stone' ? h.hy ?? h.y + R.STONE_FALL : h.y, w: 40, alive: true }));
+  for (const p of s.platforms.filter(q => q.alive && q.type === 'thorn').concat(hazards)) {
     if (p.y < floorY - 10) continue; // we land before reaching it
     let tC;
     if (s.player.vy < 0) {
@@ -55,7 +56,7 @@ function dirForThornDodge(s, floorY = -Infinity) {
       if (p.y >= apex - 5) continue;
       tC = s.player.vy / t.gravity + Math.sqrt(2 * Math.max(0, apex - p.y) / t.gravity);
     }
-    if (tC > 1.2) continue;
+    if (tC > (p.kind ? 0.45 : 1.2)) continue;
     const xPred = s.player.x + s.player.vx * tC;
     let dx = xPred - p.x;
     if (dx > R.WORLD_WIDTH / 2) dx -= R.WORLD_WIDTH;
