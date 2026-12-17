@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T09:41:47.886647+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T10:50:28.070133+00:00",
+    "coverArtUpdatedAt": "2026-12-17T17:10:10.776909+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T10:50:28.052874+00:00",
+      "deployedAt": "2026-12-17T17:10:10.75251+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.62.0",
+      "engineVersion": "1.71.0",
       "deployWarning": null
     },
     "description": "Steer an endlessly bouncing character across platforms and climb higher through a garden in the clouds.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T10:50:28.245Z",
-  "sourceCommit": "112f9e5342a481673883f243a0fefa30e1f9ae15",
-  "bytesReceived": 1573729,
-  "archiveSha256": "16a86c761a678515cd3911fb826b1e00836568f6e39e0edc54f1544991e692b3",
+  "publishedAt": "2026-12-17T17:10:11.100Z",
+  "sourceCommit": "b9e8c6a07ead668ccd8ad7907c6bd0c3045ced65",
+  "bytesReceived": 1573685,
+  "archiveSha256": "b2d2fa1fb1a9556532402468b75bb1e4d766b1d5cb0617bf4015826287b959af",
   "indexSha256": "6c2087be598ff5146a46f787cfda558052fc50a8cb07c284b83e1bb287674d37",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 1573729,
+    "bytesReceived": 1573685,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.62.0",
+    "engineVersion": "1.71.0",
     "deployWarning": null
   },
   "liveVerification": {
